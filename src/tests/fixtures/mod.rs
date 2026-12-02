@@ -14,12 +14,12 @@
 use std::{fs, path::Path};
 
 pub(crate) fn fixture_path(name: &str) -> String {
-    // On iOS, use dinghy_test to locate project root path.
-    #[cfg(target_os = "ios")]
+    // On iOS and Android, use dinghy_test to locate project root path.
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     let root_dir = dinghy_test::test_project_path();
 
     // On other platforms, use CARGO_MANIFEST_DIR as root path.
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     let root_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
 
     let mut path = root_dir;

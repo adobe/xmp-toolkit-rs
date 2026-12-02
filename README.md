@@ -28,6 +28,7 @@ This crate comes with the following features, which you can enable via your `Car
 
 * `chrono` - When enabled, adds conversions between `XmpDateTime` and `chrono::DateTime<FixedOffset>`.
 * `crt_static` - When enabled on Windows, uses the MSVC `/MT` build flag to request the static version of the C runtime instead of the dynamic version. This may help with avoiding conflicts with other libraries in the overall application. (This feature has no effect on any platform other than Windows.)
+* `stl_static` - When enabled on Android, statically links the Android NDK C++ standard library (`libc++_static.a` and `libc++abi.a`) instead of dynamically linking `libc++_shared.so`. This avoids having to package `libc++_shared.so` when building a standalone binary or single native shared library. (This feature has no effect on any platform other than Android.)
 
 None of these features are enabled by default.
 
@@ -43,6 +44,16 @@ The toolkit has been tested on the following operating systems:
 * Ubuntu Linux on x86 and ARM v8 (aarch64)
 
 * iOS
+
+* Android
+  * Requires the Android NDK (configured via standard `CC_<target>`, `CXX_<target>`, `AR_<target>`, `RANLIB_<target>`, and `CARGO_TARGET_<TARGET>_LINKER` environment variables, or tools such as `cargo-ndk`).
+  * Uses `c++_shared` (`libc++_shared.so`) by default. Enable the `stl_static` feature (or set `CXXSTDLIB=c++_static`) to link `libc++_static.a` and `libc++abi.a` statically.
+
+  ```sh
+  # Build with c++_shared (default) or static C++ STL:
+  cargo build --target aarch64-linux-android
+  cargo build --target aarch64-linux-android --features stl_static
+  ```
 
 ## C++ XMP Toolkit
 
