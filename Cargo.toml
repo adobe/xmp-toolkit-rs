@@ -32,6 +32,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 crt_static = []
+stl_static = []
 time = ["dep:time"]
 
 [dependencies]

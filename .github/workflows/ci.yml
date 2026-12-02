@@ -241,6 +241,84 @@ jobs:
           CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER: xcrun simctl spawn ${{ env.device }}
         run: cargo test --target aarch64-apple-ios-sim --all-targets --all-features
 
+  tests-android:
+    name: Unit tests (Android emulator)
+
+    if: |
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.author_association == 'OWNER' ||
+      github.event.pull_request.author_association == 'COLLABORATOR' ||
+      github.event.pull_request.author_association == 'MEMBER' ||
+      github.event.pull_request.user.login == 'dependabot[bot]' ||
+      contains(github.event.pull_request.labels.*.name, 'safe to test')
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: 1.96.0
+          targets: x86_64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run unit tests (Android emulator)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 29
+          arch: x86_64
+          profile: pixel
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            TOOLCHAIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+            export CC_x86_64_linux_android="$TOOLCHAIN/bin/x86_64-linux-android24-clang"
+            export CXX_x86_64_linux_android="$TOOLCHAIN/bin/x86_64-linux-android24-clang++"
+            export AR_x86_64_linux_android="$TOOLCHAIN/bin/llvm-ar"
+            export RANLIB_x86_64_linux_android="$TOOLCHAIN/bin/llvm-ranlib"
+            export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/x86_64-linux-android24-clang"
+
+            REMOTE_DIR=/data/local/tmp/xmp-test
+            adb shell "rm -rf $REMOTE_DIR && mkdir -p $REMOTE_DIR/src/tests $REMOTE_DIR/tmp"
+            adb push src/tests/fixtures "$REMOTE_DIR/src/tests/"
+
+            cat <<'EOF' > /tmp/adb-runner.sh
+            #!/usr/bin/env bash
+            set -euo pipefail
+            bin="$1"
+            shift
+            name="$(basename "$bin")"
+            remote_dir=/data/local/tmp/xmp-test
+            adb push "$bin" "$remote_dir/$name" >/dev/null
+            adb shell "chmod +x $remote_dir/$name"
+            status=0
+            adb shell "LD_LIBRARY_PATH=$remote_dir CARGO_MANIFEST_DIR=$remote_dir TMPDIR=$remote_dir/tmp $remote_dir/$name $*" || status=$?
+            adb shell "rm -f $remote_dir/$name" >/dev/null 2>&1 || true
+            exit "$status"
+            EOF
+            chmod +x /tmp/adb-runner.sh
+            export CARGO_TARGET_X86_64_LINUX_ANDROID_RUNNER=/tmp/adb-runner.sh
+
+            # Verify default c++_shared build on the emulator
+            adb push "$TOOLCHAIN/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$REMOTE_DIR/libc++_shared.so"
+            cargo test --target x86_64-linux-android --lib
+
+            # Verify --all-features (including stl_static) runs without libc++_shared.so
+            adb shell "rm -f $REMOTE_DIR/libc++_shared.so"
+            cargo test --target x86_64-linux-android --all-targets --all-features
+
   test-direct-minimal-versions:
     name: Unit tests with minimum versions of direct dependencies
 

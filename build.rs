@@ -170,6 +170,51 @@ fn main() {
                 .file("external/xmp_toolkit/XMPFiles/source/PluginHandler/OS_Utils_Linux.cpp");
         }
 
+        "android" => {
+            expat_config
+                .define("XML_DEV_URANDOM", None)
+                .include("external/xmp_toolkit/XMPCore/resource/android")
+                .include("external/xmp_toolkit/XMPFiles/resource/android");
+
+            xmp_config
+                .define("ANDROID_ENV", "1")
+                .define("XMP_AndroidBuild", "1")
+                .define("_LARGEFILE64_SOURCE", None)
+                .define("XML_DEV_URANDOM", None)
+                .flag_if_supported("-Wno-bitwise-instead-of-logical")
+                .flag_if_supported("-Wno-deprecated-declarations")
+                .flag_if_supported("-Wno-deprecated-register")
+                .flag_if_supported("-Wno-unused-but-set-variable")
+                .flag_if_supported("-Wno-int-to-void-pointer-cast")
+                .flag_if_supported("-Wno-int-in-bool-context")
+                .flag_if_supported("-Wno-macro-redefined")
+                .flag_if_supported("-Wno-null-conversion")
+                .flag_if_supported("-Wno-nontrivial-memcall")
+                .flag_if_supported("-Wno-reorder")
+                .flag_if_supported("-Wno-implicit")
+                .flag_if_supported("-Wno-pragma-pack")
+                .flag_if_supported("-frtti")
+                .flag_if_supported("-fexceptions")
+                .include("external/xmp_toolkit/XMPCore/resource/android")
+                .include("external/xmp_toolkit/XMPFiles/resource/android")
+                .file("external/xmp_toolkit/source/Host_IO-POSIX.cpp")
+                .file("external/xmp_toolkit/XMPFiles/source/PluginHandler/OS_Utils_Android.cpp");
+
+            let target_arch =
+                env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH not defined");
+            if target_arch == "arm" {
+                xmp_config
+                    .define("XMP_ANDROID_ARM", "1")
+                    .flag_if_supported("-mfpu=vfpv3-d16")
+                    .flag_if_supported("-Wno-format")
+                    .flag_if_supported("-Wno-sign-compare");
+            }
+
+            if cfg!(feature = "stl_static") {
+                xmp_config.cpp_link_stdlib("c++_static");
+            }
+        }
+
         "ios" => {
             expat_config
                 .define("XML_DEV_URANDOM", None)
@@ -402,6 +447,38 @@ fn main() {
         .file("src/ffi.cpp")
         .file("external/xmp_toolkit/third-party/zuid/interfaces/MD5.cpp")
         .compile("xmp");
+
+    // Android NDK splits libc++_static.a and libc++abi.a, so static STL builds
+    // must also link c++abi after xmp and c++_static to resolve C++ exception
+    // and RTTI symbols such as __cxa_allocate_exception.
+    if target_os == "android" && android_uses_static_stl() {
+        println!("cargo:rustc-link-lib=c++abi");
+    }
+}
+
+fn android_uses_static_stl() -> bool {
+    if cfg!(feature = "stl_static") {
+        return true;
+    }
+
+    let target = env::var("TARGET").unwrap_or_default();
+    let host = env::var("HOST").unwrap_or_default();
+    let target_u = target.replace(['-', '.'], "_");
+    let kind = if target == host { "HOST" } else { "TARGET" };
+
+    for key in [
+        format!("CXXSTDLIB_{target}"),
+        format!("CXXSTDLIB_{target_u}"),
+        format!("{kind}_CXXSTDLIB"),
+        "CXXSTDLIB".to_string(),
+    ] {
+        println!("cargo:rerun-if-env-changed={key}");
+        if let Ok(val) = env::var(&key) {
+            return val == "c++_static" || val.ends_with("=c++_static");
+        }
+    }
+
+    false
 }
 
 fn copy_external_to_third_party(from_path: &str, to_path: &str) {
