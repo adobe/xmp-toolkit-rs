@@ -11,6 +11,7 @@
 // specific language governing permissions and limitations under
 // each license.
 
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
