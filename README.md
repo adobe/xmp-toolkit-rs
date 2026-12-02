@@ -35,8 +35,7 @@ None of these features are enabled by default.
 
 The toolkit has been tested on the following operating systems:
 
-* Windows
-  * Only the MSVC build chain is supported on Windows. As discussed in [#155](https://github.com/adobe/xmp-toolkit-rs/issues/155), we would welcome a PR to enable GNU build chain support on Windows.
+* Windows (MSVC and GNU toolchains)
 
 * MacOS (Intel and Apple silicon)
 

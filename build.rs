@@ -61,6 +61,7 @@ fn main() {
                 .include("external/xmp_toolkit/XMPCore/resource/win")
                 .include("external/xmp_toolkit/XMPFiles/resource/win");
 
+            let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
             if cfg!(feature = "crt_static") {
                 xmp_config.static_crt(true);
             }
@@ -73,21 +74,79 @@ fn main() {
                 .define("UNICODE", "")
                 .define("_UNICODE", "")
                 .define("NDEBUG", "")
-                .define("_LARGEFILE64_SOURCE", "0")
-                .flag("/EHsc")
-                .flag("/GF")
-                .flag("/GS")
-                .flag("/MP")
-                .flag("/wd4100")
-                .flag("/wd4189")
-                .flag("/wd4245")
-                .flag("/wd4310")
-                .flag("/wd4458")
-                .flag("/wd4505")
-                .flag("/wd4530")
-                .flag("/wd4701")
-                .flag("/wd4702")
-                .flag("/wd4996")
+                .define("_LARGEFILE64_SOURCE", "0");
+
+            if target_env == "msvc" {
+                xmp_config
+                    .flag("/EHsc")
+                    .flag("/GF")
+                    .flag("/GS")
+                    .flag("/MP")
+                    .flag("/wd4100")
+                    .flag("/wd4189")
+                    .flag("/wd4245")
+                    .flag("/wd4310")
+                    .flag("/wd4458")
+                    .flag("/wd4505")
+                    .flag("/wd4530")
+                    .flag("/wd4701")
+                    .flag("/wd4702")
+                    .flag("/wd4996");
+            } else {
+                let compat_dir = out_dir.join("windows_gnu_compat");
+                let xmp_common_dir = compat_dir.join("XMPCommon");
+                fs::create_dir_all(&xmp_common_dir).unwrap();
+
+                // Work around XMPCommonDefines.h checking `#if _MSC_VER <=
+                // 1600`, which evaluates to true when _MSC_VER is undefined on
+                // GNU/MinGW.
+                fs::write(
+                    xmp_common_dir.join("XMPCommonDefines.h"),
+                    concat!(
+                        "#include_next \"XMPCommon/XMPCommonDefines.h\"\n",
+                        "#undef SUPPORT_STD_ATOMIC_IMPLEMENTATION\n",
+                        "#define SUPPORT_STD_ATOMIC_IMPLEMENTATION 1\n",
+                        "#undef SUPPORT_SHARED_POINTERS_IN_TR1\n",
+                        "#define SUPPORT_SHARED_POINTERS_IN_TR1 0\n",
+                        "#undef SUPPORT_SHARED_POINTERS_IN_STD\n",
+                        "#define SUPPORT_SHARED_POINTERS_IN_STD 1\n",
+                    ),
+                )
+                .unwrap();
+
+                // SuppressSAL.h skips defining empty SAL macros whenever _WIN32
+                // is defined, which breaks non-MSVC Windows toolchains.
+                let suppress_sal = fs::read_to_string("external/xmp_toolkit/source/SuppressSAL.h")
+                    .unwrap()
+                    .replace("#if !defined(_WIN32) && !defined(_WIN64)", "#if 1");
+                let suppress_sal_path = compat_dir.join("SuppressSAL.h");
+                fs::write(&suppress_sal_path, suppress_sal).unwrap();
+
+                xmp_config
+                    .include(&compat_dir)
+                    .flag_if_supported("-Wno-bitwise-instead-of-logical")
+                    .flag_if_supported("-Wno-deprecated-register")
+                    .flag_if_supported("-Wno-format")
+                    .flag_if_supported("-Wno-macro-redefined")
+                    .flag_if_supported("-Wno-extra")
+                    .flag_if_supported("-Wno-ignored-qualifiers")
+                    .flag_if_supported("-Wno-int-in-bool-context")
+                    .flag_if_supported("-Wno-int-to-pointer-cast")
+                    .flag_if_supported("-Wno-multichar")
+                    .flag_if_supported("-Wno-nontrivial-memcall")
+                    .flag_if_supported("-Wno-null-conversion")
+                    .flag_if_supported("-Wno-parentheses")
+                    .flag_if_supported("-Wno-pragma-pack")
+                    .flag_if_supported("-Wno-unused-but-set-variable")
+                    .flag_if_supported("-Wno-type-limits")
+                    .flag_if_supported("-Wno-unknown-pragmas")
+                    .flag_if_supported("-Wno-sign-compare")
+                    .flag_if_supported("-fpermissive")
+                    .flags(["-include", suppress_sal_path.to_str().unwrap()])
+                    .flags(["-include", "new"]);
+            }
+
+            xmp_config
                 .include(out_dir.join("external/xmp_toolkit"))
                 .include("external/xmp_toolkit/XMPCore/resource/win")
                 .include("external/xmp_toolkit/XMPFiles/resource/win")
@@ -144,16 +203,23 @@ fn main() {
                 .define("XMP_UNIXBuild", "1")
                 .define("_LARGEFILE64_SOURCE", None)
                 .define("XML_DEV_URANDOM", None)
-                .flag("-Wno-class-memaccess")
-                .flag("-Wno-extra")
-                .flag("-Wno-ignored-qualifiers")
-                .flag("-Wno-int-in-bool-context")
-                .flag("-Wno-int-to-pointer-cast")
-                .flag("-Wno-multichar")
-                .flag("-Wno-parentheses")
-                .flag("-Wno-unused-but-set-variable")
-                .flag("-Wno-type-limits")
-                .flag("-fpermissive")
+                .flag_if_supported("-Wno-bitwise-instead-of-logical")
+                .flag_if_supported("-Wno-class-memaccess")
+                .flag_if_supported("-Wno-deprecated-register")
+                .flag_if_supported("-Wno-extra")
+                .flag_if_supported("-Wno-ignored-qualifiers")
+                .flag_if_supported("-Wno-int-in-bool-context")
+                .flag_if_supported("-Wno-int-to-pointer-cast")
+                .flag_if_supported("-Wno-macro-redefined")
+                .flag_if_supported("-Wno-multichar")
+                .flag_if_supported("-Wno-nontrivial-memcall")
+                .flag_if_supported("-Wno-null-conversion")
+                .flag_if_supported("-Wno-parentheses")
+                .flag_if_supported("-Wno-pragma-pack")
+                .flag_if_supported("-Wno-unused-but-set-variable")
+                .flag_if_supported("-Wno-type-limits")
+                .flag_if_supported("-fpermissive")
+                .flags(["-include", "new"])
                 .include("external/xmp_toolkit/XMPCore/resource/linux")
                 .include("external/xmp_toolkit/XMPFiles/resource/linux")
                 .file("external/xmp_toolkit/source/Host_IO-POSIX.cpp")
@@ -220,6 +286,41 @@ fn main() {
 
     for expat_int in expat_intermediates {
         xmp_config.object(expat_int);
+    }
+
+    let mut zlib_config = cc::Build::new();
+    zlib_config
+        .cpp(false)
+        .define("NDEBUG", "")
+        .include(out_dir.join("external/xmp_toolkit/third-party/zlib"))
+        .flag_if_supported("-Wno-deprecated-non-prototype")
+        .flag_if_supported("-Wno-macro-redefined")
+        .flag_if_supported("-Wno-unused-parameter")
+        .flag_if_supported("-Wno-implicit-fallthrough");
+    if target_os != "windows" {
+        zlib_config.define("HAVE_UNISTD_H", "1");
+    }
+    let zlib_intermediates = zlib_config
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/adler32.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/compress.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/crc32.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/deflate.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzclose.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzlib.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzread.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzwrite.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/infback.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inffast.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inflate.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inftrees.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/trees.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/uncompr.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/zutil.c"))
+        .cargo_metadata(false)
+        .compile_intermediates();
+
+    for zlib_int in zlib_intermediates {
+        xmp_config.object(zlib_int);
     }
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
@@ -355,21 +456,6 @@ fn main() {
         .file("external/xmp_toolkit/XMPFiles/source/WXMPFiles.cpp")
         .file("external/xmp_toolkit/XMPFiles/source/XMPFiles.cpp")
         .file("external/xmp_toolkit/XMPFiles/source/XMPFiles_Impl.cpp")
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/adler32.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/compress.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/crc32.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/deflate.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzclose.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzlib.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzread.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzwrite.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/infback.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inffast.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inflate.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inftrees.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/trees.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/uncompr.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/zutil.c"))
         .file("src/ffi.cpp")
         .file("external/xmp_toolkit/third-party/zuid/interfaces/MD5.cpp")
         .compile("xmp");
