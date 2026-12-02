@@ -33,6 +33,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 [features]
 chrono = ["dep:chrono"]
 crt_static = []
+stl_static = []
 
 [dependencies]
 chrono = { version = "0.4.42", default-features = false, optional = true }
@@ -52,5 +53,5 @@ tempfile = "3.2"
 tokio = { version = "1.39", features = ["full"] }
 tokio-macros = "2.4"
 
-[target.'cfg(target_os = "ios")'.dev-dependencies]
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dev-dependencies]
 dinghy-test = "0.8"
