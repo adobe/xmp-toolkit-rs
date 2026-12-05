@@ -2381,7 +2381,8 @@ mod append_array_item {
 
         XmpMeta::register_namespace("ns:test/", "test").unwrap();
 
-        // Create an array and append a struct item (empty value with struct flag).
+        // Create an array and append a struct item (empty value with struct
+        // flag).
         m.append_array_item(
             "ns:test/",
             &XmpValue::from("MyArray").set_is_ordered(true),

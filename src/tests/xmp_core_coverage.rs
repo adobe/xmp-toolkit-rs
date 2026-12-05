@@ -628,9 +628,9 @@ fn xmp_core_coverage() {
         meta.set_qualifier(NS1, "QualProp2", xmp_ns::XML, "lang", &"en-us".into())
             .unwrap();
 
-        // meta.setProperty ( NS1, "QualProp2/xml:lang", "x-field", kXMP_PropIsQualifier
-        // ); ^^ is invalid in C++; can't construct this in Rust. (There is no
-        // setter for kXMP_PropIsQualifier.)
+        // meta.setProperty ( NS1, "QualProp2/xml:lang", "x-field",
+        // kXMP_PropIsQualifier ); ^^ is invalid in C++; can't construct
+        // this in Rust. (There is no setter for kXMP_PropIsQualifier.)
 
         meta.set_property(NS1, "QualProp2/@xml:lang", &"x-attr".into())
             .unwrap();

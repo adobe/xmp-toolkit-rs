@@ -29,7 +29,8 @@ mod from_primitive {
 
     #[test]
     fn invalid_values() {
-        // Should handle an unexpected value and silently replace with "Unknown."
+        // Should handle an unexpected value and silently replace with
+        // "Unknown."
         let et = XmpErrorType::from(-1i32);
         assert_eq!(et, XmpErrorType::Unknown);
 
