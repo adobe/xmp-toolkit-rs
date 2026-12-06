@@ -28,13 +28,13 @@ use crate::{
 /// bit. (The same is true in the underlying C++ XMP Toolkit.) This avoids
 /// overflow when doing carries for arithmetic or normalization.
 ///
-/// The [`DateTime` struct in the `chrono` crate](https://docs.rs/chrono/latest/chrono/struct.DateTime.html)
+/// The [`OffsetDateTime` struct in the `time` crate](https://docs.rs/time/latest/time/struct.OffsetDateTime.html)
 /// is _similar_ to this struct, but does not provide a way to express
 /// the optionality of date, time, and time zone in a single struct. For that
 /// reason, we did not use it in this crate.
 ///
-/// Enable crate feature `chrono` to enable conversions between this struct
-/// and [`chrono::DateTime<FixedOffset>`](https://docs.rs/chrono/latest/chrono/struct.DateTime.html).
+/// Enable crate feature `time` to enable conversions between this struct
+/// and [`time::OffsetDateTime`](https://docs.rs/time/latest/time/struct.OffsetDateTime.html).
 #[derive(Clone, Default, Debug, Eq, PartialEq)]
 pub struct XmpDateTime {
     /// The date, if known.
@@ -292,13 +292,13 @@ impl fmt::Display for XmpDateTime {
     }
 }
 
-#[cfg(feature = "chrono")]
-use chrono::{DateTime, Datelike, FixedOffset, LocalResult, NaiveDate, Timelike};
-#[cfg(feature = "chrono")]
+#[cfg(feature = "time")]
 use thiserror::Error;
+#[cfg(feature = "time")]
+use time::{Date, Month, OffsetDateTime, Time, UtcOffset};
 
-#[cfg(feature = "chrono")]
-impl TryFrom<XmpDateTime> for DateTime<FixedOffset> {
+#[cfg(feature = "time")]
+impl TryFrom<XmpDateTime> for OffsetDateTime {
     type Error = DateTimeConvertError;
 
     fn try_from(dt: XmpDateTime) -> Result<Self, Self::Error> {
@@ -306,8 +306,8 @@ impl TryFrom<XmpDateTime> for DateTime<FixedOffset> {
     }
 }
 
-#[cfg(feature = "chrono")]
-impl TryFrom<&XmpDateTime> for DateTime<FixedOffset> {
+#[cfg(feature = "time")]
+impl TryFrom<&XmpDateTime> for OffsetDateTime {
     type Error = DateTimeConvertError;
 
     fn try_from(dt: &XmpDateTime) -> Result<Self, Self::Error> {
@@ -318,31 +318,52 @@ impl TryFrom<&XmpDateTime> for DateTime<FixedOffset> {
             .as_ref()
             .ok_or(DateTimeConvertError::NoTimeZone)?;
 
-        let offset = FixedOffset::east_opt(tz.hour * 3600 + tz.minute * 60)
-            .ok_or(DateTimeConvertError::InvalidTimeZone)?;
+        let month = u8::try_from(date.month)
+            .ok()
+            .and_then(|m| Month::try_from(m).ok())
+            .ok_or(DateTimeConvertError::InvalidDate)?;
 
-        match NaiveDate::from_ymd_opt(date.year, date.month as u32, date.day as u32)
-            .ok_or(DateTimeConvertError::InvalidDate)?
-            .and_hms_nano_opt(
-                time.hour as u32,
-                time.minute as u32,
-                time.second as u32,
-                time.nanosecond as u32,
+        let day = u8::try_from(date.day).map_err(|_| DateTimeConvertError::InvalidDate)?;
+
+        let date = Date::from_calendar_date(date.year, month, day)
+            .map_err(|_| DateTimeConvertError::InvalidDate)?;
+
+        let time = (|| {
+            Time::from_hms_nano(
+                u8::try_from(time.hour).ok()?,
+                u8::try_from(time.minute).ok()?,
+                u8::try_from(time.second).ok()?,
+                u32::try_from(time.nanosecond).ok()?,
             )
-            .ok_or(DateTimeConvertError::InvalidTime)?
-            .and_local_timezone(offset)
-        {
-            LocalResult::Single(t) => Ok(t),
-            _ => Err(DateTimeConvertError::InvalidTimeZone),
+            .ok()
+        })()
+        .ok_or(DateTimeConvertError::InvalidTime)?;
+
+        // `XmpTimeZone` carries the sign on `hour` only; `minute` is always
+        // non-negative and shares the sign of `hour`.
+        if !(-23..=23).contains(&tz.hour) || !(0..60).contains(&tz.minute) {
+            return Err(DateTimeConvertError::InvalidTimeZone);
         }
+
+        let offset_seconds = tz.hour.abs() * 3600 + tz.minute * 60;
+        let offset_seconds = if tz.hour < 0 {
+            -offset_seconds
+        } else {
+            offset_seconds
+        };
+
+        let offset = UtcOffset::from_whole_seconds(offset_seconds)
+            .map_err(|_| DateTimeConvertError::InvalidTimeZone)?;
+
+        Ok(OffsetDateTime::new_in_offset(date, time, offset))
     }
 }
 
 /// Represents various reasons why an [`XmpDateTime`]
-/// can not be converted to a [`DateTime`].
+/// can not be converted to an [`OffsetDateTime`].
 ///
-/// [`DateTime`]: chrono::DateTime
-#[cfg(feature = "chrono")]
+/// [`OffsetDateTime`]: time::OffsetDateTime
+#[cfg(feature = "time")]
 #[derive(Debug, Eq, Error, PartialEq)]
 pub enum DateTimeConvertError {
     /// The [`XmpDateTime`] struct's `date` value is `None`.
@@ -370,35 +391,39 @@ pub enum DateTimeConvertError {
     InvalidTimeZone,
 }
 
-#[cfg(feature = "chrono")]
-impl From<DateTime<FixedOffset>> for XmpDateTime {
-    fn from(dt: DateTime<FixedOffset>) -> Self {
+#[cfg(feature = "time")]
+impl From<OffsetDateTime> for XmpDateTime {
+    fn from(dt: OffsetDateTime) -> Self {
         Self::from(&dt)
     }
 }
 
-#[cfg(feature = "chrono")]
-impl From<&DateTime<FixedOffset>> for XmpDateTime {
-    fn from(dt: &DateTime<FixedOffset>) -> Self {
-        let nd = dt.date_naive();
+#[cfg(feature = "time")]
+impl From<&OffsetDateTime> for XmpDateTime {
+    /// Converts an [`OffsetDateTime`] to an [`XmpDateTime`].
+    ///
+    /// XMP time zones have minute precision, so any seconds component of the
+    /// UTC offset is discarded.
+    fn from(dt: &OffsetDateTime) -> Self {
         let date = XmpDate {
-            year: nd.year(),
-            month: nd.month() as i32,
-            day: nd.day() as i32,
+            year: dt.year(),
+            month: u8::from(dt.month()) as i32,
+            day: dt.day() as i32,
         };
 
-        let tz = dt.timezone().local_minus_utc();
+        let (tz_hour, tz_minute, _) = dt.offset().as_hms();
+        let offset_minutes = tz_hour as i32 * 60 + tz_minute as i32;
+
         let tz = XmpTimeZone {
-            hour: tz / 3600,
-            minute: (tz.abs() % 3600) / 60,
+            hour: offset_minutes / 60,
+            minute: (offset_minutes % 60).abs(),
         };
 
-        let nt = dt.time();
         let time = XmpTime {
-            hour: nt.hour() as i32,
-            minute: nt.minute() as i32,
-            second: nt.second() as i32,
-            nanosecond: nt.nanosecond() as i32,
+            hour: dt.hour() as i32,
+            minute: dt.minute() as i32,
+            second: dt.second() as i32,
+            nanosecond: dt.nanosecond() as i32,
             time_zone: Some(tz),
         };
 
