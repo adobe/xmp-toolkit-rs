@@ -53,6 +53,7 @@ fn main() {
 
     let mut expat_config = cc::Build::new();
     let mut xmp_config = cc::Build::new();
+    let mut zlib_config = cc::Build::new();
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not defined");
     match target_os.as_ref() {
@@ -62,7 +63,9 @@ fn main() {
                 .include("external/xmp_toolkit/XMPFiles/resource/win");
 
             if cfg!(feature = "crt_static") {
+                expat_config.static_crt(true);
                 xmp_config.static_crt(true);
+                zlib_config.static_crt(true);
             }
             xmp_config
                 .define("WIN_ENV", "1")
@@ -144,16 +147,23 @@ fn main() {
                 .define("XMP_UNIXBuild", "1")
                 .define("_LARGEFILE64_SOURCE", None)
                 .define("XML_DEV_URANDOM", None)
-                .flag("-Wno-class-memaccess")
-                .flag("-Wno-extra")
-                .flag("-Wno-ignored-qualifiers")
-                .flag("-Wno-int-in-bool-context")
-                .flag("-Wno-int-to-pointer-cast")
-                .flag("-Wno-multichar")
-                .flag("-Wno-parentheses")
-                .flag("-Wno-unused-but-set-variable")
-                .flag("-Wno-type-limits")
-                .flag("-fpermissive")
+                .flag_if_supported("-Wno-bitwise-instead-of-logical")
+                .flag_if_supported("-Wno-class-memaccess")
+                .flag_if_supported("-Wno-deprecated-register")
+                .flag_if_supported("-Wno-extra")
+                .flag_if_supported("-Wno-ignored-qualifiers")
+                .flag_if_supported("-Wno-int-in-bool-context")
+                .flag_if_supported("-Wno-int-to-pointer-cast")
+                .flag_if_supported("-Wno-macro-redefined")
+                .flag_if_supported("-Wno-multichar")
+                .flag_if_supported("-Wno-nontrivial-memcall")
+                .flag_if_supported("-Wno-null-conversion")
+                .flag_if_supported("-Wno-parentheses")
+                .flag_if_supported("-Wno-pragma-pack")
+                .flag_if_supported("-Wno-unused-but-set-variable")
+                .flag_if_supported("-Wno-type-limits")
+                .flag_if_supported("-fpermissive")
+                .flags(["-include", "new"])
                 .include("external/xmp_toolkit/XMPCore/resource/linux")
                 .include("external/xmp_toolkit/XMPFiles/resource/linux")
                 .file("external/xmp_toolkit/source/Host_IO-POSIX.cpp")
@@ -220,6 +230,40 @@ fn main() {
 
     for expat_int in expat_intermediates {
         xmp_config.object(expat_int);
+    }
+
+    zlib_config
+        .cpp(false)
+        .define("NDEBUG", "")
+        .include(out_dir.join("external/xmp_toolkit/third-party/zlib"))
+        .flag_if_supported("-Wno-deprecated-non-prototype")
+        .flag_if_supported("-Wno-macro-redefined")
+        .flag_if_supported("-Wno-unused-parameter")
+        .flag_if_supported("-Wno-implicit-fallthrough");
+    if target_os != "windows" {
+        zlib_config.define("HAVE_UNISTD_H", "1");
+    }
+    let zlib_intermediates = zlib_config
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/adler32.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/compress.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/crc32.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/deflate.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzclose.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzlib.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzread.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzwrite.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/infback.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inffast.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inflate.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inftrees.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/trees.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/uncompr.c"))
+        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/zutil.c"))
+        .cargo_metadata(false)
+        .compile_intermediates();
+
+    for zlib_int in zlib_intermediates {
+        xmp_config.object(zlib_int);
     }
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
@@ -355,21 +399,6 @@ fn main() {
         .file("external/xmp_toolkit/XMPFiles/source/WXMPFiles.cpp")
         .file("external/xmp_toolkit/XMPFiles/source/XMPFiles.cpp")
         .file("external/xmp_toolkit/XMPFiles/source/XMPFiles_Impl.cpp")
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/adler32.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/compress.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/crc32.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/deflate.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzclose.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzlib.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzread.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/gzwrite.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/infback.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inffast.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inflate.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/inftrees.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/trees.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/uncompr.c"))
-        .file(out_dir.join("external/xmp_toolkit/third-party/zlib/zutil.c"))
         .file("src/ffi.cpp")
         .file("external/xmp_toolkit/third-party/zuid/interfaces/MD5.cpp")
         .compile("xmp");
