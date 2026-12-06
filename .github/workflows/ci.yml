@@ -220,7 +220,10 @@ jobs:
         run: |
           VERSION=0.8.1
           URL="https://github.com/sonos/dinghy/releases/download/${VERSION}/cargo-dinghy-macos-${VERSION}.tgz"
-          wget -O - $URL | tar -xz --strip-components=1 -C ~/.cargo/bin
+          # Newer macOS runner images don't create $CARGO_HOME/bin up front.
+          mkdir -p "$CARGO_HOME/bin"
+          wget -O - $URL | tar -xz --strip-components=1 -C "$CARGO_HOME/bin"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
 
       - name: Check cargo-dinghy version.
         run: cargo dinghy --version
