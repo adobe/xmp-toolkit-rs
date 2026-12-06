@@ -53,6 +53,7 @@ fn main() {
 
     let mut expat_config = cc::Build::new();
     let mut xmp_config = cc::Build::new();
+    let mut zlib_config = cc::Build::new();
 
     let target_os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not defined");
     match target_os.as_ref() {
@@ -62,7 +63,9 @@ fn main() {
                 .include("external/xmp_toolkit/XMPFiles/resource/win");
 
             if cfg!(feature = "crt_static") {
+                expat_config.static_crt(true);
                 xmp_config.static_crt(true);
+                zlib_config.static_crt(true);
             }
             xmp_config
                 .define("WIN_ENV", "1")
@@ -229,7 +232,6 @@ fn main() {
         xmp_config.object(expat_int);
     }
 
-    let mut zlib_config = cc::Build::new();
     zlib_config
         .cpp(false)
         .define("NDEBUG", "")
