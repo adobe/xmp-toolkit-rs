@@ -31,13 +31,13 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-chrono = ["dep:chrono"]
 crt_static = []
+time = ["dep:time"]
 
 [dependencies]
-chrono = { version = "0.4.42", default-features = false, optional = true }
 num_enum = "0.7.0"
 thiserror = "2.0"
+time = { version = "0.3.55", default-features = false, optional = true }
 
 [build-dependencies]
 cc = { version = "1.2.44", features = ["parallel"] }
@@ -51,6 +51,3 @@ rand = "0.10.0"
 tempfile = "3.2"
 tokio = { version = "1.39", features = ["full"] }
 tokio-macros = "2.4"
-
-[target.'cfg(target_os = "ios")'.dev-dependencies]
-dinghy-test = "0.8"
