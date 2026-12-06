@@ -201,7 +201,10 @@ jobs:
       github.event.pull_request.user.login == 'dependabot[bot]' ||
       contains(github.event.pull_request.labels.*.name, 'safe to test')
 
-    runs-on: macos-14
+    # Use the Apple Silicon `macos-latest` image (same as the macOS unit test jobs)
+    # rather than a pinned image, since GitHub periodically retires older macOS
+    # runner images (e.g. `macos-14` is no longer supported).
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -223,9 +226,9 @@ jobs:
         run: cargo dinghy --version
 
       - name: Setup iOS Simulator
-        # Use the first installed iOS runtime and the first (i.e. oldest) supported iPhone device.
+        # Use the first available iOS runtime and the first (i.e. oldest) supported iPhone device.
         run: |
-          RUNTIME=$(xcrun simctl list runtimes --json | jq '.runtimes | map(select(.name | contains("iOS"))) | .[0]')
+          RUNTIME=$(xcrun simctl list runtimes --json | jq '.runtimes | map(select((.name | contains("iOS")) and .isAvailable)) | .[0]')
           RUNTIME_ID=$(echo "$RUNTIME" | jq -r '.identifier')
           echo "Using runtime:" "$RUNTIME_ID"
           DEVICE_ID=$(echo "$RUNTIME" | jq -r '.supportedDeviceTypes | map(select(.productFamily == "iPhone")) | .[0].identifier')
