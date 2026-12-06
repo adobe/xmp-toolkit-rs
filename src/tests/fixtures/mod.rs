@@ -14,9 +14,11 @@
 use std::{fs, path::Path};
 
 pub(crate) fn fixture_path(name: &str) -> String {
-    // On iOS, use dinghy_test to locate project root path.
+    // On iOS, tests run in the simulator via `xcrun simctl spawn`, which can
+    // read the host filesystem but doesn't pass through CARGO_MANIFEST_DIR at
+    // runtime, so use the value captured at compile time.
     #[cfg(target_os = "ios")]
-    let root_dir = dinghy_test::test_project_path();
+    let root_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
 
     // On other platforms, use CARGO_MANIFEST_DIR as root path.
     #[cfg(not(target_os = "ios"))]

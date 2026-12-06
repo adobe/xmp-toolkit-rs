@@ -201,7 +201,10 @@ jobs:
       github.event.pull_request.user.login == 'dependabot[bot]' ||
       contains(github.event.pull_request.labels.*.name, 'safe to test')
 
-    runs-on: macos-14
+    # Use the Apple Silicon `macos-latest` image (same as the macOS unit test jobs)
+    # rather than a pinned image, since GitHub periodically retires older macOS
+    # runner images (e.g. `macos-14` is no longer supported).
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -213,19 +216,10 @@ jobs:
           toolchain: 1.96.0
           targets: aarch64-apple-ios-sim
 
-      - name: Install cargo-dinghy
-        run: |
-          VERSION=0.8.1
-          URL="https://github.com/sonos/dinghy/releases/download/${VERSION}/cargo-dinghy-macos-${VERSION}.tgz"
-          wget -O - $URL | tar -xz --strip-components=1 -C ~/.cargo/bin
-
-      - name: Check cargo-dinghy version.
-        run: cargo dinghy --version
-
       - name: Setup iOS Simulator
-        # Use the first installed iOS runtime and the first (i.e. oldest) supported iPhone device.
+        # Use the first available iOS runtime and the first (i.e. oldest) supported iPhone device.
         run: |
-          RUNTIME=$(xcrun simctl list runtimes --json | jq '.runtimes | map(select(.name | contains("iOS"))) | .[0]')
+          RUNTIME=$(xcrun simctl list runtimes --json | jq '.runtimes | map(select((.name | contains("iOS")) and .isAvailable)) | .[0]')
           RUNTIME_ID=$(echo "$RUNTIME" | jq -r '.identifier')
           echo "Using runtime:" "$RUNTIME_ID"
           DEVICE_ID=$(echo "$RUNTIME" | jq -r '.supportedDeviceTypes | map(select(.productFamily == "iPhone")) | .[0].identifier')
@@ -233,13 +227,19 @@ jobs:
           SIM_ID=$(xcrun simctl create Test-iPhone "$DEVICE_ID" "$RUNTIME_ID")
           echo "Created simulator:" "$SIM_ID"
           xcrun simctl boot "$SIM_ID"
+          xcrun simctl bootstatus "$SIM_ID"
           echo "device=$SIM_ID" >> "$GITHUB_ENV"
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Run unit tests (cross build)
-        run: cargo dinghy -p auto-ios-aarch64-sim -d ${{ env.device }} test --all-targets --all-features
+        # Run each test binary directly inside the booted simulator.
+        # (Previously used cargo-dinghy, whose lldb-based simulator launcher
+        # fails on current Xcode/iOS simulator versions.)
+        env:
+          CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER: xcrun simctl spawn ${{ env.device }}
+        run: cargo test --target aarch64-apple-ios-sim --all-targets --all-features
 
   test-direct-minimal-versions:
     name: Unit tests with minimum versions of direct dependencies
