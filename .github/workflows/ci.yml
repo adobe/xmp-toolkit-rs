@@ -267,21 +267,12 @@ jobs:
       - name: Configure MinGW toolchain
         shell: pwsh
         run: |
-          $mingwBin = $null
-          foreach ($dir in @("C:\msys64\mingw64\bin", "C:\ProgramData\mingw64\mingw64\bin", "C:\mingw64\bin")) {
-            if ((Test-Path "$dir\gcc.exe") -and (Test-Path "$dir\g++.exe")) {
-              $mingwBin = $dir
-              break
-            }
-          }
-          if (-not $mingwBin) {
-            $gcc = Get-Command gcc.exe -ErrorAction SilentlyContinue
-            if ($gcc) {
-              $mingwBin = Split-Path -Parent $gcc.Source
-            }
-          }
-          if (-not $mingwBin) {
-            throw "MinGW-w64 toolchain (gcc.exe/g++.exe) not found"
+          # Install MSYS2's MSVCRT MinGW-w64 GCC to match Rust's x86_64-pc-windows-gnu
+          # (MSVCRT) ABI instead of the preinstalled UCRT toolchain in C:\mingw64\bin.
+          C:\msys64\usr\bin\pacman.exe -Sy --noconfirm --needed mingw-w64-x86_64-gcc
+          $mingwBin = "C:\msys64\mingw64\bin"
+          if (-not ((Test-Path "$mingwBin\gcc.exe") -and (Test-Path "$mingwBin\g++.exe"))) {
+            throw "MSYS2 MinGW-w64 toolchain (gcc.exe/g++.exe) not found in $mingwBin"
           }
           $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "CC_x86_64_pc_windows_gnu=$mingwBin\gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -295,6 +286,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Run unit tests (Windows GNU)
+        env:
+          RUSTFLAGS: -C link-self-contained=no
         run: cargo test --target x86_64-pc-windows-gnu --all-targets --all-features
 
   test-direct-minimal-versions:
