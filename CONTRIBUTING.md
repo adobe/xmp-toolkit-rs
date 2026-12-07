@@ -49,18 +49,6 @@ pull requests. Tests still run, but Codecov uploads are skipped for fork and Dep
 pull requests. CI and PR title validation use `pull_request`, not `pull_request_target`;
 the release workflow runs only on pushes to `main`.
 
-Maintainers must configure this policy outside the workflow YAML:
-
-1. Before merging the removal of the label-based gates, open
-   [Settings > Actions > General](https://github.com/adobe/xmp-toolkit-rs/settings/actions).
-2. Under **Approval for running fork pull request workflows from contributors**
-   (also called **Fork pull request workflows from outside collaborators**), select
-   **Require approval for all external contributors** and click **Save**.
-   The first-time-contributor options do not cover returning external contributors.
-3. After merging, confirm that a fork pull request from an external contributor waits
-   for approval and runs the full CI suite once approved. The obsolete `safe to test`
-   label can then be deleted from the repository.
-
 See [GitHub's workflow approval documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
 
 ## From Contributor to Committer
