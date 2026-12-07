@@ -36,6 +36,33 @@ These include such things as Rust code format, Clippy/lint checks, and unit test
 We encourage you to raise an issue in GitHub before starting work on a major addition to the crate.
 This will give us an opportunity to discuss API design and avoid duplicate efforts.
 
+### Workflow approval for external contributions
+
+GitHub's built-in workflow approval replaces the `safe to test` label. Pull requests
+from external contributors' forks may display **Awaiting approval** instead of running
+checks immediately. A maintainer with write access must review the changes, especially
+workflow changes, and select **Approve workflows to run**. If GitHub requests approval
+again after an update, review the new changes before approving.
+
+Approval allows the workflows to run; it does not expose repository secrets to fork
+pull requests. Tests still run, but Codecov uploads are skipped for fork and Dependabot
+pull requests. CI and PR title validation use `pull_request`, not `pull_request_target`;
+the release workflow runs only on pushes to `main`.
+
+Maintainers must configure this policy outside the workflow YAML:
+
+1. Before merging the removal of the label-based gates, open
+   [Settings > Actions > General](https://github.com/adobe/xmp-toolkit-rs/settings/actions).
+2. Under **Approval for running fork pull request workflows from contributors**
+   (also called **Fork pull request workflows from outside collaborators**), select
+   **Require approval for all external contributors** and click **Save**.
+   The first-time-contributor options do not cover returning external contributors.
+3. After merging, confirm that a fork pull request from an external contributor waits
+   for approval and runs the full CI suite once approved. The obsolete `safe to test`
+   label can then be deleted from the repository.
+
+See [GitHub's workflow approval documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
+
 ## From Contributor to Committer
 
 We love contributions from our community! If you'd like to go a step beyond contributor

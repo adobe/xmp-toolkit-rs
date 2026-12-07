@@ -1,5 +1,9 @@
 name: CI
 
+# Require approval for all external contributors in Settings > Actions > General.
+# GitHub gates fork PR workflows before any jobs run; no label is needed.
+# Approval does not grant fork PRs access to repository secrets.
+
 permissions:
   contents: read
 
@@ -16,7 +20,6 @@ on:
       - opened
       - reopened
       - synchronize
-      - labeled
   push:
     branches:
       - main
@@ -24,14 +27,6 @@ on:
 jobs:
   tests:
     name: Unit tests
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     runs-on: ${{ matrix.os }}
 
@@ -68,15 +63,14 @@ jobs:
           input-file: lcov.info
           output-file: lcov.filtered.info
 
-      # Tokens aren't available for PRs originating from forks,
-      # so we don't attempt to upload code coverage in that case.
+      # Repository secrets aren't available to fork PRs or Dependabot PRs,
+      # even after workflow approval.
       - name: Upload code coverage results
         if: |
-          github.event_name != 'pull_request' ||
-          github.event.pull_request.author_association == 'OWNER' ||
-          github.event.pull_request.author_association == 'COLLABORATOR' ||
-          github.event.pull_request.author_association == 'MEMBER' ||
-          github.event.pull_request.user.login == 'dependabot[bot]'
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' ||
+           (github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login != 'dependabot[bot]'))
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -90,14 +84,6 @@ jobs:
     # coverage. (This requires a bug fix that is only available in nightly Rust.)
     # Watch https://github.com/taiki-e/cargo-llvm-cov/issues/2
     # for progress.
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     runs-on: ubuntu-latest
 
@@ -133,15 +119,14 @@ jobs:
       #   run: |
       #   cargo llvm-cov --workspace --all-features --lcov --doctests --output-path lcov.info
 
-      # Tokens aren't available for PRs originating from forks,
-      # so we don't attempt to upload code coverage in that case.
+      # Repository secrets aren't available to fork PRs or Dependabot PRs,
+      # even after workflow approval.
       # - name: Upload code coverage results
       #   if: |
-      #     github.event_name != 'pull_request' ||
-      #     github.event.pull_request.author_association == 'OWNER' ||
-      #     github.event.pull_request.author_association == 'COLLABORATOR' ||
-      #     github.event.pull_request.author_association == 'MEMBER' ||
-      #     github.event.pull_request.user.login == 'dependabot[bot]'
+      #     github.actor != 'dependabot[bot]' &&
+      #     (github.event_name != 'pull_request' ||
+      #      (github.event.pull_request.head.repo.full_name == github.repository &&
+      #       github.event.pull_request.user.login != 'dependabot[bot]'))
       #   uses: codecov/codecov-action@v5
       #   with:
       #     token: ${{ secrets.CODECOV_TOKEN }}
@@ -150,14 +135,6 @@ jobs:
 
   tests-cross:
     name: Unit tests (cross)
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     runs-on: ubuntu-latest
 
@@ -192,14 +169,6 @@ jobs:
 
   tests-ios:
     name: Unit tests (iOS simulator)
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     # Use the Apple Silicon `macos-latest` image (same as the macOS unit test jobs)
     # rather than a pinned image, since GitHub periodically retires older macOS
@@ -244,14 +213,6 @@ jobs:
   tests-android:
     name: Unit tests (Android emulator)
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -286,14 +247,6 @@ jobs:
   test-direct-minimal-versions:
     name: Unit tests with minimum versions of direct dependencies
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -320,14 +273,6 @@ jobs:
   publish-preflight:
     name: Preflight crate publish
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -351,14 +296,6 @@ jobs:
   clippy_check:
     name: Clippy
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -381,14 +318,6 @@ jobs:
   cargo_fmt:
     name: Enforce Rust code format
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -407,14 +336,6 @@ jobs:
   taplo_fmt:
     name: Enforce TOML format
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -429,14 +350,6 @@ jobs:
 
   docs_rs:
     name: Preflight docs.rs build
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     runs-on: ubuntu-latest
 
@@ -466,14 +379,6 @@ jobs:
   internal_docs:
     name: Verify internal crate documentation
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -492,14 +397,6 @@ jobs:
 
   cargo-deny:
     name: License / vulnerability audit
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     runs-on: ubuntu-latest
 
@@ -525,14 +422,6 @@ jobs:
   unused_deps:
     name: Check for unused dependencies
 
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
-
     runs-on: ubuntu-latest
 
     steps:
@@ -556,14 +445,6 @@ jobs:
 
   test-default-disabled:
     name: Unit tests with default features disabled
-
-    if: |
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.author_association == 'OWNER' ||
-      github.event.pull_request.author_association == 'COLLABORATOR' ||
-      github.event.pull_request.author_association == 'MEMBER' ||
-      github.event.pull_request.user.login == 'dependabot[bot]' ||
-      contains(github.event.pull_request.labels.*.name, 'safe to test')
 
     runs-on: ${{ matrix.os }}
 
