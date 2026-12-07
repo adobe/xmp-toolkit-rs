@@ -128,6 +128,7 @@ fn main() {
                 xmp_config
                     .include(&compat_dir)
                     .flag_if_supported("-Wno-bitwise-instead-of-logical")
+                    .flag_if_supported("-Wno-class-memaccess")
                     .flag_if_supported("-Wno-deprecated-register")
                     .flag_if_supported("-Wno-format")
                     .flag_if_supported("-Wno-macro-redefined")
@@ -461,6 +462,10 @@ fn main() {
         .file("src/ffi.cpp")
         .file("external/xmp_toolkit/third-party/zuid/interfaces/MD5.cpp")
         .compile("xmp");
+
+    if target_os == "windows" && env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+        println!("cargo:rustc-link-lib=uuid");
+    }
 }
 
 fn copy_external_to_third_party(from_path: &str, to_path: &str) {
