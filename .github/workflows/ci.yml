@@ -241,6 +241,62 @@ jobs:
           CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER: xcrun simctl spawn ${{ env.device }}
         run: cargo test --target aarch64-apple-ios-sim --all-targets --all-features
 
+  tests-windows-gnu:
+    name: Unit tests (Windows GNU)
+
+    if: |
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.author_association == 'OWNER' ||
+      github.event.pull_request.author_association == 'COLLABORATOR' ||
+      github.event.pull_request.author_association == 'MEMBER' ||
+      github.event.pull_request.user.login == 'dependabot[bot]' ||
+      contains(github.event.pull_request.labels.*.name, 'safe to test')
+
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-gnu
+
+      - name: Configure MinGW toolchain
+        shell: pwsh
+        run: |
+          $mingwBin = $null
+          foreach ($dir in @("C:\msys64\mingw64\bin", "C:\ProgramData\mingw64\mingw64\bin", "C:\mingw64\bin")) {
+            if ((Test-Path "$dir\gcc.exe") -and (Test-Path "$dir\g++.exe")) {
+              $mingwBin = $dir
+              break
+            }
+          }
+          if (-not $mingwBin) {
+            $gcc = Get-Command gcc.exe -ErrorAction SilentlyContinue
+            if ($gcc) {
+              $mingwBin = Split-Path -Parent $gcc.Source
+            }
+          }
+          if (-not $mingwBin) {
+            throw "MinGW-w64 toolchain (gcc.exe/g++.exe) not found"
+          }
+          $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "CC_x86_64_pc_windows_gnu=$mingwBin\gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CXX_x86_64_pc_windows_gnu=$mingwBin\g++.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AR_x86_64_pc_windows_gnu=$mingwBin\ar.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=$mingwBin\gcc.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & "$mingwBin\gcc.exe" --version
+          & "$mingwBin\g++.exe" --version
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Run unit tests (Windows GNU)
+        run: cargo test --target x86_64-pc-windows-gnu --all-targets --all-features
+
   test-direct-minimal-versions:
     name: Unit tests with minimum versions of direct dependencies
 
