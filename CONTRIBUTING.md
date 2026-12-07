@@ -36,6 +36,21 @@ These include such things as Rust code format, Clippy/lint checks, and unit test
 We encourage you to raise an issue in GitHub before starting work on a major addition to the crate.
 This will give us an opportunity to discuss API design and avoid duplicate efforts.
 
+### Workflow approval for external contributions
+
+GitHub's built-in workflow approval replaces the `safe to test` label. Pull requests
+from external contributors' forks may display **Awaiting approval** instead of running
+checks immediately. A maintainer with write access must review the changes, especially
+workflow changes, and select **Approve workflows to run**. If GitHub requests approval
+again after an update, review the new changes before approving.
+
+Approval allows the workflows to run; it does not expose repository secrets to fork
+pull requests. Tests still run, but Codecov uploads are skipped for fork and Dependabot
+pull requests. CI and PR title validation use `pull_request`, not `pull_request_target`;
+the release workflow runs only on pushes to `main`.
+
+See [GitHub's workflow approval documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
+
 ## From Contributor to Committer
 
 We love contributions from our community! If you'd like to go a step beyond contributor
