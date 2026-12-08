@@ -37,6 +37,23 @@ None of these features are enabled by default.
 The toolkit has been tested on the following operating systems:
 
 * Windows (MSVC and GNU toolchains)
+  * GNU support is tested with `x86_64-pc-windows-gnu` and MSYS2's **MSVCRT** MinGW-w64 toolchain (`mingw-w64-x86_64-gcc`, installed with `pacman -S --needed mingw-w64-x86_64-gcc` in an MSYS2 shell).
+  * Use `C:\msys64\mingw64\bin`, not the UCRT toolchain in `ucrt64\bin` or an arbitrary preinstalled MinGW distribution. Mixing C runtimes can cause crashes.
+  * Configure the C/C++ compiler, archiver, and Rust linker to use the same toolchain, and set `-C link-self-contained=no` so Rust uses that toolchain's runtime libraries. Keep its `bin` directory on `PATH` when running the resulting executable so its runtime DLLs can be found.
+
+  ```powershell
+  # PowerShell; adjust the path if MSYS2 is installed elsewhere.
+  rustup target add x86_64-pc-windows-gnu
+  $mingwBin = "C:\msys64\mingw64\bin"
+  $env:PATH = "$mingwBin;$env:PATH"
+  $env:CC_x86_64_pc_windows_gnu = "$mingwBin\gcc.exe"
+  $env:CXX_x86_64_pc_windows_gnu = "$mingwBin\g++.exe"
+  $env:AR_x86_64_pc_windows_gnu = "$mingwBin\ar.exe"
+  $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$mingwBin\gcc.exe"
+  $env:RUSTFLAGS = "$env:RUSTFLAGS -C link-self-contained=no"
+  cargo build --target x86_64-pc-windows-gnu
+  cargo test --target x86_64-pc-windows-gnu --all-targets --all-features
+  ```
 
 * MacOS (Intel and Apple silicon)
 
