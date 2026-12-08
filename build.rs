@@ -125,6 +125,28 @@ fn main() {
                 let suppress_sal_path = compat_dir.join("SuppressSAL.h");
                 fs::write(&suppress_sal_path, suppress_sal).unwrap();
 
+                // MSVCRT MinGW does not export gets_s, so force SafeStringAPIs
+                // onto its portable fallback implementation (see
+                // adobe/XMP-Toolkit-SDK#126).
+                let compat_source_dir = compat_dir.join("source");
+                fs::create_dir_all(&compat_source_dir).unwrap();
+                fs::write(
+                    compat_source_dir.join("SafeStringAPIs.h"),
+                    concat!(
+                        "#include <stddef.h>\n",
+                        "#include <string.h>\n",
+                        "#include <stdlib.h>\n",
+                        "#include <stdio.h>\n",
+                        "#include <wchar.h>\n",
+                        "#include <stdarg.h>\n",
+                        "#include <assert.h>\n",
+                        "#include <limits.h>\n",
+                        "#undef __STDC_WANT_SECURE_LIB__\n",
+                        "#include_next \"source/SafeStringAPIs.h\"\n",
+                    ),
+                )
+                .unwrap();
+
                 xmp_config
                     .include(&compat_dir)
                     .flag_if_supported("-Wno-bitwise-instead-of-logical")
