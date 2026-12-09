@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Since version 1.9.1, the format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.0.0](https://github.com/adobe/xmp-toolkit-rs/compare/v1.12.1...v2.0.0)
+_09 December 2026_
+
+### Added
+
+* Add support for Windows GNU toolchain ([#308](https://github.com/adobe/xmp-toolkit-rs/pull/308))
+* Add support for Android platform ([#307](https://github.com/adobe/xmp-toolkit-rs/pull/307))
+* [**breaking**] Replace `chrono` feature with `time` feature ([#309](https://github.com/adobe/xmp-toolkit-rs/pull/309))
+* Bump MSRV to Rust 1.96.0 ([#296](https://github.com/adobe/xmp-toolkit-rs/pull/296))
+
+
+### Fixed
+
+* Fix C/C++ build compatibility with modern Clang toolchains ([#306](https://github.com/adobe/xmp-toolkit-rs/pull/306))
+* *(ci)* Tolerate compatible syn 3 dependency updates ([#302](https://github.com/adobe/xmp-toolkit-rs/pull/302))
+
+### Other
+
+* Clarify incorporated C++ XMP Toolkit revision ([#315](https://github.com/adobe/xmp-toolkit-rs/pull/315))
+
 ## [1.12.1](https://github.com/adobe/xmp-toolkit-rs/compare/v1.12.0...v1.12.1)
 _19 March 2026_
 
