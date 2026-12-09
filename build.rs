@@ -62,6 +62,7 @@ fn main() {
                 .include("external/xmp_toolkit/XMPCore/resource/win")
                 .include("external/xmp_toolkit/XMPFiles/resource/win");
 
+            let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
             if cfg!(feature = "crt_static") {
                 expat_config.static_crt(true);
                 xmp_config.static_crt(true);
@@ -76,21 +77,102 @@ fn main() {
                 .define("UNICODE", "")
                 .define("_UNICODE", "")
                 .define("NDEBUG", "")
-                .define("_LARGEFILE64_SOURCE", "0")
-                .flag("/EHsc")
-                .flag("/GF")
-                .flag("/GS")
-                .flag("/MP")
-                .flag("/wd4100")
-                .flag("/wd4189")
-                .flag("/wd4245")
-                .flag("/wd4310")
-                .flag("/wd4458")
-                .flag("/wd4505")
-                .flag("/wd4530")
-                .flag("/wd4701")
-                .flag("/wd4702")
-                .flag("/wd4996")
+                .define("_LARGEFILE64_SOURCE", "0");
+
+            if target_env == "msvc" {
+                xmp_config
+                    .flag("/EHsc")
+                    .flag("/GF")
+                    .flag("/GS")
+                    .flag("/MP")
+                    .flag("/wd4100")
+                    .flag("/wd4189")
+                    .flag("/wd4245")
+                    .flag("/wd4310")
+                    .flag("/wd4458")
+                    .flag("/wd4505")
+                    .flag("/wd4530")
+                    .flag("/wd4701")
+                    .flag("/wd4702")
+                    .flag("/wd4996");
+            } else {
+                let compat_dir = out_dir.join("windows_gnu_compat");
+                let xmp_common_dir = compat_dir.join("XMPCommon");
+                fs::create_dir_all(&xmp_common_dir).unwrap();
+
+                // Work around XMPCommonDefines.h checking `#if _MSC_VER <=
+                // 1600`, which evaluates to true when _MSC_VER is undefined on
+                // GNU/MinGW.
+                fs::write(
+                    xmp_common_dir.join("XMPCommonDefines.h"),
+                    concat!(
+                        "#include_next \"XMPCommon/XMPCommonDefines.h\"\n",
+                        "#undef SUPPORT_STD_ATOMIC_IMPLEMENTATION\n",
+                        "#define SUPPORT_STD_ATOMIC_IMPLEMENTATION 1\n",
+                        "#undef SUPPORT_SHARED_POINTERS_IN_TR1\n",
+                        "#define SUPPORT_SHARED_POINTERS_IN_TR1 0\n",
+                        "#undef SUPPORT_SHARED_POINTERS_IN_STD\n",
+                        "#define SUPPORT_SHARED_POINTERS_IN_STD 1\n",
+                    ),
+                )
+                .unwrap();
+
+                // SuppressSAL.h skips defining empty SAL macros whenever _WIN32
+                // is defined, which breaks non-MSVC Windows toolchains.
+                let suppress_sal = fs::read_to_string("external/xmp_toolkit/source/SuppressSAL.h")
+                    .unwrap()
+                    .replace("#if !defined(_WIN32) && !defined(_WIN64)", "#if 1");
+                let suppress_sal_path = compat_dir.join("SuppressSAL.h");
+                fs::write(&suppress_sal_path, suppress_sal).unwrap();
+
+                // MSVCRT MinGW does not export gets_s, so force SafeStringAPIs
+                // onto its portable fallback implementation (see
+                // adobe/XMP-Toolkit-SDK#126).
+                let compat_source_dir = compat_dir.join("source");
+                fs::create_dir_all(&compat_source_dir).unwrap();
+                fs::write(
+                    compat_source_dir.join("SafeStringAPIs.h"),
+                    concat!(
+                        "#include <stddef.h>\n",
+                        "#include <string.h>\n",
+                        "#include <stdlib.h>\n",
+                        "#include <stdio.h>\n",
+                        "#include <wchar.h>\n",
+                        "#include <stdarg.h>\n",
+                        "#include <assert.h>\n",
+                        "#include <limits.h>\n",
+                        "#undef __STDC_WANT_SECURE_LIB__\n",
+                        "#include_next \"source/SafeStringAPIs.h\"\n",
+                    ),
+                )
+                .unwrap();
+
+                xmp_config
+                    .include(&compat_dir)
+                    .flag_if_supported("-Wno-bitwise-instead-of-logical")
+                    .flag_if_supported("-Wno-class-memaccess")
+                    .flag_if_supported("-Wno-deprecated-register")
+                    .flag_if_supported("-Wno-format")
+                    .flag_if_supported("-Wno-macro-redefined")
+                    .flag_if_supported("-Wno-extra")
+                    .flag_if_supported("-Wno-ignored-qualifiers")
+                    .flag_if_supported("-Wno-int-in-bool-context")
+                    .flag_if_supported("-Wno-int-to-pointer-cast")
+                    .flag_if_supported("-Wno-multichar")
+                    .flag_if_supported("-Wno-nontrivial-memcall")
+                    .flag_if_supported("-Wno-null-conversion")
+                    .flag_if_supported("-Wno-parentheses")
+                    .flag_if_supported("-Wno-pragma-pack")
+                    .flag_if_supported("-Wno-unused-but-set-variable")
+                    .flag_if_supported("-Wno-type-limits")
+                    .flag_if_supported("-Wno-unknown-pragmas")
+                    .flag_if_supported("-Wno-sign-compare")
+                    .flag_if_supported("-fpermissive")
+                    .flags(["-include", suppress_sal_path.to_str().unwrap()])
+                    .flags(["-include", "new"]);
+            }
+
+            xmp_config
                 .include(out_dir.join("external/xmp_toolkit"))
                 .include("external/xmp_toolkit/XMPCore/resource/win")
                 .include("external/xmp_toolkit/XMPFiles/resource/win")
@@ -447,6 +529,10 @@ fn main() {
         .file("src/ffi.cpp")
         .file("external/xmp_toolkit/third-party/zuid/interfaces/MD5.cpp")
         .compile("xmp");
+
+    if target_os == "windows" && env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+        println!("cargo:rustc-link-lib=uuid");
+    }
 
     // Android NDK splits libc++_static.a and libc++abi.a, so static STL builds
     // must also link c++abi after xmp and c++_static to resolve C++ exception
