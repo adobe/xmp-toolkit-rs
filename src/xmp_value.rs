@@ -35,6 +35,11 @@ pub(crate) mod xmp_prop {
     pub(crate) const ARRAY_IS_ORDERED: u32 = 0x00000400;
     pub(crate) const ARRAY_IS_ALTERNATE: u32 = 0x00000800;
     pub(crate) const ARRAY_IS_ALT_TEXT: u32 = 0x00001000;
+    pub(crate) const COMPOSITE_MASK: u32 = VALUE_IS_STRUCT
+        | VALUE_IS_ARRAY
+        | ARRAY_IS_ORDERED
+        | ARRAY_IS_ALTERNATE
+        | ARRAY_IS_ALT_TEXT;
     pub(crate) const IS_ALIAS: u32 = 0x00010000;
     pub(crate) const HAS_ALIASES: u32 = 0x00020000;
     pub(crate) const IS_INTERNAL: u32 = 0x00040000;
@@ -151,6 +156,10 @@ impl<T: Clone + Debug + Default + PartialEq> XmpValue<T> {
     }
 
     /// Set this flag if this value is a structure with nested fields.
+    ///
+    /// A structure has no string value of its own. To create an empty
+    /// structure, pass `XmpValue::from("").set_is_struct(true)` to one of the
+    /// setters on [`XmpMeta`](crate::XmpMeta).
     pub fn set_is_struct(self, value: bool) -> Self {
         self.set_flag(value, xmp_prop::VALUE_IS_STRUCT)
     }
@@ -166,6 +175,10 @@ impl<T: Clone + Debug + Default + PartialEq> XmpValue<T> {
     }
 
     /// Set this flag if this value is an array (RDF alt/bag/seq).
+    ///
+    /// An array has no string value of its own. To create an empty array, pass
+    /// `XmpValue::from("").set_is_array(true)` to one of the setters on
+    /// [`XmpMeta`](crate::XmpMeta).
     ///
     /// This may mean the array is ordered or unordered. Use the [`is_ordered`]
     /// query to discern between the two.

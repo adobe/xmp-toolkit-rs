@@ -12,7 +12,7 @@
 // each license.
 
 use std::{
-    ffi::CString,
+    ffi::{CStr, CString},
     fmt,
     os::raw::{c_char, c_void},
     path::Path,
@@ -21,6 +21,7 @@ use std::{
 
 use crate::{
     ffi::{self, CXmpString},
+    xmp_value::xmp_prop,
     IterOptions, OpenFileOptions, XmpDateTime, XmpError, XmpErrorType, XmpFile, XmpIterator,
     XmpProperty, XmpResult, XmpValue,
 };
@@ -708,7 +709,8 @@ impl XmpMeta {
     ///
     /// * `namespace` and `path`: See [Accessing
     ///   properties](#accessing-properties).
-    /// * `new_value`: The new value.
+    /// * `new_value`: The new value. To create an empty struct or array, use an
+    ///   empty string with the corresponding flag set.
     pub fn set_property(
         &mut self,
         namespace: &str,
@@ -727,11 +729,7 @@ impl XmpMeta {
                     &mut err,
                     c_ns.as_ptr(),
                     c_name.as_ptr(),
-                    if new_value.value.is_empty() {
-                        std::ptr::null()
-                    } else {
-                        c_value.as_ptr()
-                    },
+                    value_ptr(new_value, &c_value),
                     new_value.options,
                 );
             }
@@ -1014,7 +1012,8 @@ impl XmpMeta {
     /// * `item_placement`: Describes where to place the new item. See
     ///   [`ItemPlacement`].
     /// * `item_value`: Contains value and flags for the item to be added to the
-    ///   array.
+    ///   array. To create an empty struct or array, use an empty string with
+    ///   the corresponding flag set.
     pub fn set_array_item(
         &mut self,
         namespace: &str,
@@ -1048,11 +1047,7 @@ impl XmpMeta {
                     c_ns.as_ptr(),
                     c_array_name.as_ptr(),
                     item_index,
-                    if item_value.value.is_empty() {
-                        std::ptr::null()
-                    } else {
-                        c_item_value.as_ptr()
-                    },
+                    value_ptr(item_value, &c_item_value),
                     options,
                 );
             }
@@ -1080,7 +1075,37 @@ impl XmpMeta {
     ///   properties](#accessing-properties). NOTE: `array_name` is an
     ///   `XmpValue<String>` which contains any necessary flags for the array.
     /// * `item_value`: Contains value and flags for the item to be added to the
-    ///   array.
+    ///   array. To append an empty struct or array, use an empty string with
+    ///   the corresponding flag set.
+    ///
+    /// ## Example
+    ///
+    /// Append a struct to an array, then set a field in that struct:
+    ///
+    /// ```
+    /// # use xmp_toolkit::{XmpMeta, XmpResult, XmpValue};
+    /// # fn main() -> XmpResult<()> {
+    /// const NS: &str = "http://example.com/ns/";
+    /// XmpMeta::register_namespace(NS, "ex")?;
+    ///
+    /// let mut m = XmpMeta::new()?;
+    ///
+    /// m.append_array_item(
+    ///     NS,
+    ///     &XmpValue::from("items").set_is_array(true),
+    ///     &XmpValue::from("").set_is_struct(true),
+    /// )?;
+    ///
+    /// let item = XmpMeta::compose_array_item_path(NS, "items", 1)?;
+    /// m.set_struct_field(NS, &item, NS, "filePath", &"clap.wav".into())?;
+    ///
+    /// assert_eq!(
+    ///     m.struct_field(NS, &item, NS, "filePath").unwrap().value,
+    ///     "clap.wav"
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn append_array_item(
         &mut self,
         namespace: &str,
@@ -1100,11 +1125,7 @@ impl XmpMeta {
                     c_ns.as_ptr(),
                     c_array_name.as_ptr(),
                     array_name.options,
-                    if item_value.value.is_empty() {
-                        std::ptr::null()
-                    } else {
-                        c_item_value.as_ptr()
-                    },
+                    value_ptr(item_value, &c_item_value),
                     item_value.options,
                 );
             }
@@ -1204,7 +1225,8 @@ impl XmpMeta {
     /// * `field_ns` and `field_name` take the same form (i.e. see [Accessing
     ///   properties](#accessing-properties) again.)
     /// * `item_value`: Contains value and flags for the item to be added to the
-    ///   struct.
+    ///   struct. To create an empty struct or array, use an empty string with
+    ///   the corresponding flag set.
     pub fn set_struct_field(
         &mut self,
         namespace: &str,
@@ -1229,7 +1251,7 @@ impl XmpMeta {
                     c_struct_name.as_ptr(),
                     c_field_ns.as_ptr(),
                     c_field_name.as_ptr(),
-                    c_item_value.as_ptr(),
+                    value_ptr(item_value, &c_item_value),
                     item_value.options,
                 );
             }
@@ -1344,7 +1366,8 @@ impl XmpMeta {
     /// * `qual_ns` and `qual_name` take the same form (i.e. see [Accessing
     ///   properties](#accessing-properties) again.) Specifies the qualifier.
     /// * `qual_value`: Contains value and flags for the qualifier to be added
-    ///   to the property.
+    ///   to the property. To create an empty struct or array, use an empty
+    ///   string with the corresponding flag set.
     pub fn set_qualifier(
         &mut self,
         namespace: &str,
@@ -1369,7 +1392,7 @@ impl XmpMeta {
                     c_prop_name.as_ptr(),
                     c_qual_ns.as_ptr(),
                     c_qual_name.as_ptr(),
-                    c_qual_value.as_ptr(),
+                    value_ptr(qual_value, &c_qual_value),
                     qual_value.options,
                 );
             }
@@ -2320,6 +2343,23 @@ impl Iterator for ArrayProperty<'_> {
         } else {
             None
         }
+    }
+}
+
+/// Returns the pointer to pass to C++ as the string form of `value`.
+///
+/// C++ XMP Toolkit requires a null pointer when creating a struct or array
+/// node, but treats a null pointer as an error when replacing the value of an
+/// existing simple node. An empty string is therefore passed as null only when
+/// `value` is flagged as a struct or array.
+///
+/// `c_value` must be the C string form of `value.value`. The returned pointer
+/// is valid only for as long as `c_value` is.
+fn value_ptr(value: &XmpValue<String>, c_value: &CStr) -> *const c_char {
+    if value.value.is_empty() && value.options & xmp_prop::COMPOSITE_MASK != 0 {
+        std::ptr::null()
+    } else {
+        c_value.as_ptr()
     }
 }
 
