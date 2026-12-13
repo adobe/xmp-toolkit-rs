@@ -26,6 +26,7 @@ pub mod xmp_gps;
 mod xmp_iterator;
 mod xmp_meta;
 pub mod xmp_ns;
+mod xmp_stream;
 mod xmp_value;
 
 #[cfg(feature = "time")]
@@ -35,6 +36,7 @@ pub use xmp_error::{XmpError, XmpErrorType, XmpResult};
 pub use xmp_file::{OpenFileOptions, XmpFile};
 pub use xmp_iterator::{IterOptions, XmpIterator, XmpProperty};
 pub use xmp_meta::{ArrayProperty, FromStrOptions, ItemPlacement, ToStringOptions, XmpMeta};
+pub use xmp_stream::{UpdatableStream, XmpStream};
 pub use xmp_value::XmpValue;
 
 #[cfg(test)]

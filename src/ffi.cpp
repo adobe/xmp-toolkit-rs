@@ -13,6 +13,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -70,6 +71,10 @@ extern "C" {
             reset();
         }
 
+        ~CXmpError() {
+            free((void*) debugMessage);
+        }
+
         void reset() {
             hadError = 0;
             id = 0;
@@ -86,6 +91,19 @@ static void copyErrorForResult(XMP_Error& e, CXmpError* outError) {
         free((void*) outError->debugMessage);
         outError->debugMessage = copyStringForResult(e.GetErrMsg());
     }
+}
+
+// Moves an error, including ownership of its message, to `outError`.
+static void moveErrorForResult(CXmpError& err, CXmpError* outError) {
+    if (outError) {
+        free((void*) outError->debugMessage);
+        outError->hadError = err.hadError;
+        outError->id = err.id;
+        outError->debugMessage = err.debugMessage;
+        err.debugMessage = NULL;
+    }
+
+    err.reset();
 }
 
 static void signalUnknownError(CXmpError* outError) {
@@ -123,14 +141,135 @@ static bool xmpFileErrorCallback(void* context,
     return false;
 }
 
+extern "C" {
+    // Rust functions that implement `XMP_IO` on top of a Rust stream.
+    //
+    // Other than `drop`, each function returns 0 on success or an XMP error
+    // code on failure. None of them will unwind into C++ code.
+    typedef struct CXmpStreamCallbacks {
+        AdobeXMPCommon::int32 (*read)(void* context,
+                                      void* buffer,
+                                      AdobeXMPCommon::uint32 count,
+                                      bool readAll,
+                                      AdobeXMPCommon::uint32* outCount);
+
+        AdobeXMPCommon::int32 (*write)(void* context,
+                                       const void* buffer,
+                                       AdobeXMPCommon::uint32 count);
+
+        AdobeXMPCommon::int32 (*seek)(void* context,
+                                      AdobeXMPCommon::int64 offset,
+                                      AdobeXMPCommon::int32 mode,
+                                      AdobeXMPCommon::int64* outPosition);
+
+        AdobeXMPCommon::int32 (*length)(void* context,
+                                        AdobeXMPCommon::int64* outLength);
+
+        AdobeXMPCommon::int32 (*truncate)(void* context,
+                                          AdobeXMPCommon::int64 length);
+
+        AdobeXMPCommon::int32 (*flush)(void* context);
+
+        AdobeXMPCommon::int32 (*deriveTemp)(void* context, void** outTemp);
+        AdobeXMPCommon::int32 (*absorbTemp)(void* context, void* temp);
+        void (*drop)(void* context);
+
+        // Message used for any exception that results from a failed callback.
+        // This has static lifetime because `XMP_Error` doesn't copy it.
+        const char* errorMessage;
+    } CXmpStreamCallbacks;
+}
+
+#ifndef NOOP_FFI
+    // Adapts a Rust stream for use as client-managed I/O.
+    class RustStreamIO : public XMP_IO {
+    public:
+        // Takes ownership of `context`.
+        RustStreamIO(const CXmpStreamCallbacks& callbacks, void* context)
+            : callbacks(callbacks), context(context) {}
+
+        virtual ~RustStreamIO() {
+            temp.reset();
+            callbacks.drop(context);
+        }
+
+        virtual XMP_Uns32 Read(void* buffer, XMP_Uns32 count, bool readAll = false) {
+            XMP_Uns32 result = 0;
+            check(callbacks.read(context, buffer, count, readAll, &result));
+            return result;
+        }
+
+        virtual void Write(const void* buffer, XMP_Uns32 count) {
+            check(callbacks.write(context, buffer, count));
+        }
+
+        virtual XMP_Int64 Seek(XMP_Int64 offset, SeekMode mode) {
+            XMP_Int64 result = 0;
+            check(callbacks.seek(context, offset, (XMP_Int32) mode, &result));
+            return result;
+        }
+
+        virtual XMP_Int64 Length() {
+            XMP_Int64 result = 0;
+            check(callbacks.length(context, &result));
+            return result;
+        }
+
+        virtual void Truncate(XMP_Int64 length) {
+            check(callbacks.truncate(context, length));
+        }
+
+        virtual XMP_IO* DeriveTemp() {
+            if (!temp) {
+                void* tempContext = NULL;
+                check(callbacks.deriveTemp(context, &tempContext));
+                temp.reset(new RustStreamIO(callbacks, tempContext));
+            }
+
+            return temp.get();
+        }
+
+        virtual void AbsorbTemp() {
+            if (!temp) {
+                throw XMP_Error(kXMPErr_InternalFailure, "No temporary stream to absorb");
+            }
+
+            check(callbacks.absorbTemp(context, temp->context));
+            temp.reset();
+        }
+
+        virtual void DeleteTemp() {
+            temp.reset();
+        }
+
+        void Flush() {
+            check(callbacks.flush(context));
+        }
+
+    private:
+        void check(XMP_Int32 errorId) {
+            if (errorId != 0) {
+                throw XMP_Error(errorId, callbacks.errorMessage);
+            }
+        }
+
+        const CXmpStreamCallbacks callbacks;
+        void* const context;
+        std::unique_ptr<RustStreamIO> temp;
+    };
+#endif
 
 extern "C" {
     typedef struct CXmpFile {
         #ifdef NOOP_FFI
             int x;
         #else
-            SXMPFiles f;
+            // These must be declared before `f` so that they outlive `f`, which
+            // retains pointers to them.
             CXmpError err;
+            std::unique_ptr<RustStreamIO> io;
+
+            SXMPFiles f;
         #endif
 
         CXmpFile() {
@@ -209,8 +348,37 @@ extern "C" {
             try {
                 f->err.reset();
                 if (!f->f.OpenFile(filePath, kXMP_UnknownFile, openFlags)) {
-                    *outError = f->err;
-                    f->err.reset();
+                    moveErrorForResult(f->err, outError);
+                }
+            }
+            catch (XMP_Error& e) {
+                copyErrorForResult(e, outError);
+            }
+            catch (...) {
+                signalUnknownError(outError);
+            }
+        #endif
+    }
+
+    // Takes ownership of `context`. Must be called at most once for any given
+    // `CXmpFile`.
+    void CXmpFileOpenStream(CXmpFile* f,
+                            CXmpError* outError,
+                            const CXmpStreamCallbacks* callbacks,
+                            void* context,
+                            AdobeXMPCommon::uint32 openFlags) {
+        #ifndef NOOP_FFI
+            try {
+                f->io.reset(new RustStreamIO(*callbacks, context));
+                f->err.reset();
+
+                if (!f->f.OpenFile(f->io.get(), kXMP_UnknownFile, openFlags)) {
+                    if (f->err.hadError) {
+                        moveErrorForResult(f->err, outError);
+                    } else {
+                        XMP_Error e(kXMPErr_NoFileHandler, "No file handler available for stream");
+                        copyErrorForResult(e, outError);
+                    }
                 }
             }
             catch (XMP_Error& e) {
@@ -230,6 +398,10 @@ extern "C" {
             // default value (0) always suffices.
             try {
                 f->f.CloseFile();
+
+                if (f->io) {
+                    f->io->Flush();
+                }
             }
             catch (XMP_Error& e) {
                 copyErrorForResult(e, outError);
@@ -240,21 +412,20 @@ extern "C" {
         #endif
     }
 
-    CXmpMeta* CXmpFileGetXmp(CXmpFile* f) {
+    CXmpMeta* CXmpFileGetXmp(CXmpFile* f,
+                             CXmpError* outError) {
         #ifndef NOOP_FFI
             try {
-                CXmpMeta* r = new CXmpMeta;
-                try {
-                    if (f->f.GetXMP(&(r->m))) {
-                        return r;
-                    }
-                }
-                catch (...) {
-                    delete r;
+                std::unique_ptr<CXmpMeta> r(new CXmpMeta);
+                if (f->f.GetXMP(&(r->m))) {
+                    return r.release();
                 }
             }
+            catch (XMP_Error& e) {
+                copyErrorForResult(e, outError);
+            }
             catch (...) {
-                // Intentional no-op.
+                signalUnknownError(outError);
             }
         #endif
 
