@@ -10,6 +10,7 @@
 // implied. See the LICENSE-MIT and LICENSE-APACHE files for the
 // specific language governing permissions and limitations under
 // each license.
+
 use std::{
     cell::Cell,
     fs::{self, File, OpenOptions},
