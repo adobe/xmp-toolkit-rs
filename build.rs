@@ -15,6 +15,7 @@ use std::{env, ffi::OsStr, fs, path::PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/ffi.cpp");
 
     println!("> git submodule init\n");
     git_command(["submodule", "init"]);

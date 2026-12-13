@@ -30,4 +30,5 @@ mod xmp_file;
 mod xmp_gps;
 mod xmp_iterator;
 mod xmp_meta;
+mod xmp_stream;
 mod xmp_value;

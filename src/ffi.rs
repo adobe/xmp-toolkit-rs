@@ -149,6 +149,42 @@ pub(crate) struct CXmpDateTime {
     pub(crate) nanosecond: i32,
 }
 
+/// Functions used by C++ to access a Rust stream.
+///
+/// Other than `drop`, each function returns 0 on success or an XMP error code
+/// on failure.
+#[repr(C)]
+pub(crate) struct CXmpStreamCallbacks {
+    pub(crate) read: unsafe extern "C" fn(
+        context: *mut c_void,
+        buffer: *mut u8,
+        count: u32,
+        read_all: bool,
+        out_count: *mut u32,
+    ) -> i32,
+
+    pub(crate) write:
+        unsafe extern "C" fn(context: *mut c_void, buffer: *const u8, count: u32) -> i32,
+
+    pub(crate) seek: unsafe extern "C" fn(
+        context: *mut c_void,
+        offset: i64,
+        mode: i32,
+        out_position: *mut i64,
+    ) -> i32,
+
+    pub(crate) length: unsafe extern "C" fn(context: *mut c_void, out_length: *mut i64) -> i32,
+    pub(crate) truncate: unsafe extern "C" fn(context: *mut c_void, length: i64) -> i32,
+    pub(crate) flush: unsafe extern "C" fn(context: *mut c_void) -> i32,
+
+    pub(crate) derive_temp:
+        unsafe extern "C" fn(context: *mut c_void, out_temp: *mut *mut c_void) -> i32,
+
+    pub(crate) absorb_temp: unsafe extern "C" fn(context: *mut c_void, temp: *mut c_void) -> i32,
+    pub(crate) drop: unsafe extern "C" fn(context: *mut c_void),
+    pub(crate) error_message: *const c_char,
+}
+
 pub(crate) enum CXmpFile {}
 pub(crate) enum CXmpMeta {}
 pub(crate) enum CXmpIterator {}
@@ -169,8 +205,17 @@ extern "C" {
         flags: u32,
     );
 
+    pub(crate) fn CXmpFileOpenStream(
+        file: *mut CXmpFile,
+        out_error: *mut CXmpError,
+        callbacks: *const CXmpStreamCallbacks,
+        context: *mut c_void,
+        flags: u32,
+    );
+
     pub(crate) fn CXmpFileClose(file: *mut CXmpFile, out_error: *mut CXmpError);
-    pub(crate) fn CXmpFileGetXmp(file: *mut CXmpFile) -> *mut CXmpMeta;
+
+    pub(crate) fn CXmpFileGetXmp(file: *mut CXmpFile, out_error: *mut CXmpError) -> *mut CXmpMeta;
 
     pub(crate) fn CXmpFilePutXmp(
         file: *mut CXmpFile,

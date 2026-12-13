@@ -29,8 +29,13 @@ use crate::{ffi, XmpError, XmpErrorType, XmpMeta, XmpResult};
 ///
 /// A file can be opened for read-only or read-write access, with typical
 /// exclusion for both modes.
+///
+/// To access metadata in something other than a file on disk (an in-memory
+/// buffer, for example), see [`XmpStream`].
+///
+/// [`XmpStream`]: crate::XmpStream
 pub struct XmpFile {
-    f: *mut ffi::CXmpFile,
+    pub(crate) f: *mut ffi::CXmpFile,
 }
 
 impl Drop for XmpFile {
@@ -108,14 +113,21 @@ impl XmpFile {
     ///
     /// If no XMP is present, will return `None`.
     pub fn xmp(&mut self) -> Option<XmpMeta> {
-        unsafe {
-            let m = ffi::CXmpFileGetXmp(self.f);
-            if m.is_null() {
-                None
-            } else {
-                Some(XmpMeta { m: Some(m) })
-            }
-        }
+        self.try_xmp().unwrap_or_default()
+    }
+
+    /// Retrieves the XMP metadata from an open file, reporting any error that
+    /// occurred.
+    pub(crate) fn try_xmp(&mut self) -> XmpResult<Option<XmpMeta>> {
+        let mut err = ffi::CXmpError::default();
+        let m = unsafe { ffi::CXmpFileGetXmp(self.f, &mut err) };
+        XmpError::raise_from_c(&err)?;
+
+        Ok(if m.is_null() {
+            None
+        } else {
+            Some(XmpMeta { m: Some(m) })
+        })
     }
 
     /// Reports whether this file can be updated with a specific XMP packet.
@@ -208,10 +220,14 @@ impl XmpFile {
     }
 }
 
-/// Option flags for [`XmpFile::open_file`].
+/// Option flags for [`XmpFile::open_file`], [`XmpStream::open_for_read`], and
+/// [`XmpStream::open_for_update`].
 ///
 /// Invoke by calling [`OpenFileOptions::default`] and then calling methods
 /// on this struct to add options as needed.
+///
+/// [`XmpStream::open_for_read`]: crate::XmpStream::open_for_read
+/// [`XmpStream::open_for_update`]: crate::XmpStream::open_for_update
 #[derive(Default)]
 pub struct OpenFileOptions {
     pub(crate) options: u32,
