@@ -1,11 +1,9 @@
 # About This Distribution of zlib
 
-This folder contains a snapshot of zlib version 1.2.11, dated January 15th, 2017.
-It was obtained from http://www.zlib.net/.
+This folder contains a snapshot of zlib version 1.4, dated November 4th, 2026.
+It was obtained from the `v1.4` tag of https://github.com/madler/zlib.
 
-From that version, the syntax of some function declarations has been altered
-slightly for compatibility with current C++ compilers.
-
-No other alterations have been made.
+Only the top-level library source and header files are included. These files
+have not been altered from the original distribution.
 
 See zlib.h for license terms for the original zlib distribution.
