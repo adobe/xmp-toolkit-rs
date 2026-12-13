@@ -275,12 +275,12 @@ impl XmpMeta {
     pub fn debug_dump_namespaces() -> String {
         let mut result = String::default();
 
+        // SAFETY: `result` outlives this call and is not otherwise accessed
+        // until it returns. C++ XMP Toolkit only invokes the callback during
+        // this call, and always with a buffer that is valid for the length it
+        // passes.
         unsafe {
-            let result: *mut String = &mut result;
-            ffi::CXmpDumpNamespaces(
-                std::mem::transmute::<*mut String, *mut c_void>(result),
-                ffi::xmp_dump_to_string,
-            );
+            ffi::CXmpDumpNamespaces((&raw mut result).cast::<c_void>(), ffi::xmp_dump_to_string);
         }
 
         result
@@ -2080,11 +2080,15 @@ impl fmt::Debug for XmpMeta {
         if let Some(m) = self.m {
             let mut result = String::default();
 
+            // SAFETY: `m` is a valid `CXmpMeta` owned by `self`. `result`
+            // outlives this call and is not otherwise accessed until it
+            // returns. C++ XMP Toolkit only invokes the callback during this
+            // call, and always with a buffer that is valid for the length it
+            // passes.
             unsafe {
-                let result: *mut String = &mut result;
                 ffi::CXmpMetaDumpObj(
                     m,
-                    std::mem::transmute::<*mut String, *mut c_void>(result),
+                    (&raw mut result).cast::<c_void>(),
                     ffi::xmp_dump_to_string,
                 );
             }

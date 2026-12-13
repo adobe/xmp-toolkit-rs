@@ -49,15 +49,36 @@ impl Drop for CXmpString {
     }
 }
 
-type CXmpTextOutputProc = extern "C" fn(s: *mut c_void, buffer: *const u8, len: u32) -> i32;
+type CXmpTextOutputProc = unsafe extern "C" fn(s: *mut c_void, buffer: *const u8, len: u32) -> i32;
 
-// Implementation of CXmpTextOutputProc that appends buffer to a Rust String.
-pub(crate) extern "C" fn xmp_dump_to_string(s: *mut c_void, buffer: *const u8, len: u32) -> i32 {
+/// Implementation of `CXmpTextOutputProc` that appends `buffer` to a Rust
+/// `String`.
+///
+/// # Safety
+///
+/// * `s` must point to a valid `String` that is not accessed by any other means
+///   for the duration of this call.
+/// * If `len` is non-zero and `buffer` is non-null, `buffer` must point to at
+///   least `len` initialized bytes that are not modified for the duration of
+///   this call.
+pub(crate) unsafe extern "C" fn xmp_dump_to_string(
+    s: *mut c_void,
+    buffer: *const u8,
+    len: u32,
+) -> i32 {
+    // C++ may describe an empty string using a null pointer, but
+    // `slice::from_raw_parts` requires a non-null pointer even when `len` is
+    // zero.
+    if buffer.is_null() || len == 0 {
+        return 0;
+    }
+
+    // SAFETY: The caller guarantees that `buffer` is valid for `len` bytes and
+    // that `s` points to a `String` to which we have exclusive access.
     unsafe {
-        let cstr = slice::from_raw_parts(buffer, len as usize);
-        let cstr = String::from_utf8_lossy(cstr);
+        let bytes = slice::from_raw_parts(buffer, len as usize);
         let s = &mut *s.cast::<String>();
-        s.push_str(cstr.as_ref());
+        s.push_str(&String::from_utf8_lossy(bytes));
     }
 
     0
