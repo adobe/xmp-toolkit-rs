@@ -383,6 +383,39 @@ mod open_for_update {
 mod stream_failure {
     use super::*;
 
+    /// Claims to have read more data than its caller asked for.
+    struct OverReportingStream(Cursor<Vec<u8>>);
+
+    impl Read for OverReportingStream {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.0.read(buf).map(|count| count + 1)
+        }
+    }
+
+    impl Seek for OverReportingStream {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.0.seek(pos)
+        }
+    }
+
+    #[test]
+    fn read_reports_more_than_requested() {
+        for name in [PSD, JPEG, "no_xmp.txt"] {
+            let stream = OverReportingStream(Cursor::new(fixture(name)));
+
+            let err = XmpStream::open_for_read(stream, OpenFileOptions::default())
+                .err()
+                .unwrap();
+
+            assert_eq!(err.error_type, XmpErrorType::ReadError);
+
+            assert_eq!(
+                err.debug_message,
+                "Stream reported reading more data than was requested"
+            );
+        }
+    }
+
     #[test]
     fn seek_on_open() {
         let (stream, controls) = TestStream::new(fixture(JPEG));
