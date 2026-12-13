@@ -61,7 +61,8 @@ fn main() {
         "windows" => {
             expat_config
                 .include("external/xmp_toolkit/XMPCore/resource/win")
-                .include("external/xmp_toolkit/XMPFiles/resource/win");
+                .include("external/xmp_toolkit/XMPFiles/resource/win")
+                .file("external/libexpat/expat/lib/random_rand_s.c");
 
             let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
             if cfg!(feature = "crt_static") {
@@ -185,7 +186,9 @@ fn main() {
             expat_config
                 .define("XML_DEV_URANDOM", None)
                 .include("external/xmp_toolkit/XMPCore/resource/mac")
-                .include("external/xmp_toolkit/XMPFiles/resource/mac");
+                .include("external/xmp_toolkit/XMPFiles/resource/mac")
+                .file("external/libexpat/expat/lib/random_arc4random_buf.c")
+                .file("external/libexpat/expat/lib/random_dev_urandom.c");
 
             xmp_config
                 .define("MAC_ENV", "1")
@@ -215,7 +218,8 @@ fn main() {
             expat_config
                 .define("XML_DEV_URANDOM", None)
                 .include("external/xmp_toolkit/XMPCore/resource/linux")
-                .include("external/xmp_toolkit/XMPFiles/resource/linux");
+                .include("external/xmp_toolkit/XMPFiles/resource/linux")
+                .file("external/libexpat/expat/lib/random_dev_urandom.c");
 
             xmp_config
                 .define(
@@ -257,7 +261,8 @@ fn main() {
             expat_config
                 .define("XML_DEV_URANDOM", None)
                 .include("external/xmp_toolkit/XMPCore/resource/android")
-                .include("external/xmp_toolkit/XMPFiles/resource/android");
+                .include("external/xmp_toolkit/XMPFiles/resource/android")
+                .file("external/libexpat/expat/lib/random_dev_urandom.c");
 
             xmp_config
                 .define("ANDROID_ENV", "1")
@@ -302,7 +307,9 @@ fn main() {
             expat_config
                 .define("XML_DEV_URANDOM", None)
                 .include("external/xmp_toolkit/XMPCore/resource/ios")
-                .include("external/xmp_toolkit/XMPFiles/resource/ios");
+                .include("external/xmp_toolkit/XMPFiles/resource/ios")
+                .file("external/libexpat/expat/lib/random_arc4random_buf.c")
+                .file("external/libexpat/expat/lib/random_dev_urandom.c");
 
             xmp_config
                 .define("IOS_ENV", "1")
@@ -343,13 +350,19 @@ fn main() {
         }
     };
 
+    // `XML_GE` enables general entities and expat's protection against entity
+    // expansion attacks. expat requires it to be defined explicitly. Its
+    // maintainers recommend `-fno-strict-aliasing` for all embedders.
     let expat_intermediates = expat_config
         .cpp(false)
         .define("HAVE_EXPAT_CONFIG_H", "1")
         .define("NDEBUG", "")
+        .define("XML_GE", "1")
+        .flag_if_supported("-fno-strict-aliasing")
         .flag_if_supported("-Wno-enum-conversion")
         .flag_if_supported("-Wno-missing-field-initializers")
         .flag_if_supported("-Wno-unused-parameter")
+        .file("external/libexpat/expat/lib/xcs.c")
         .file("external/libexpat/expat/lib/xmlparse.c")
         .file("external/libexpat/expat/lib/xmlrole.c")
         .file("external/libexpat/expat/lib/xmltok.c")

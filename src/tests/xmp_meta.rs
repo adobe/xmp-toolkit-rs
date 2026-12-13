@@ -130,6 +130,35 @@ mod from_str {
     }
 
     #[test]
+    fn entity_expansion_attack() {
+        // Each entity expands to ten copies of the previous one, so this small
+        // document would expand to 30 MB if expat didn't limit it.
+        let mut entities = r#"<!ENTITY e0 "lol">"#.to_owned();
+
+        for level in 1..=7 {
+            let value = format!("&e{};", level - 1).repeat(10);
+            entities.push_str(&format!(r#"<!ENTITY e{level} "{value}">"#));
+        }
+
+        let xmp = format!(
+            r#"<!DOCTYPE xmp [{entities}]>
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">
+                    <xmp:Label>&e7;</xmp:Label>
+                </rdf:Description>
+            </rdf:RDF>"#
+        );
+
+        // As in `bad_xmp`, C++ XMP Toolkit may not report the parsing error.
+        let label_len = XmpMeta::from_str(&xmp)
+            .ok()
+            .and_then(|m| m.property("http://ns.adobe.com/xap/1.0/", "Label"))
+            .map_or(0, |label| label.value.len());
+
+        assert!(label_len < 30_000_000, "entity expansion was not limited");
+    }
+
+    #[test]
     fn empty_string() {
         // TXMPMeta::ParseFromBuffer doesn't seem to throw exceptions,
         // regardless of how badly-formed the XMP is. This test merely
