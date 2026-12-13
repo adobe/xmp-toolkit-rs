@@ -1294,6 +1294,18 @@ mod set_property {
     };
 
     #[test]
+    fn replace_with_empty_string() {
+        let mut m = XmpMeta::default();
+
+        XmpMeta::register_namespace("ns:test/", "test").unwrap();
+
+        m.set_property("ns:test/", "Prop", &"value".into()).unwrap();
+        m.set_property("ns:test/", "Prop", &"".into()).unwrap();
+
+        assert_eq!(m.property("ns:test/", "Prop").unwrap(), XmpValue::from(""));
+    }
+
+    #[test]
     fn happy_path() {
         let mut m = XmpMeta::from_file(fixture_path("Purple Square.psd")).unwrap();
 
@@ -2037,6 +2049,31 @@ mod set_array_item {
     };
 
     #[test]
+    fn replace_with_empty_string() {
+        let mut m = XmpMeta::default();
+
+        m.append_array_item(
+            xmp_ns::DC,
+            &XmpValue::from("subject").set_is_array(true),
+            &"purple".into(),
+        )
+        .unwrap();
+
+        m.set_array_item(
+            xmp_ns::DC,
+            "subject",
+            ItemPlacement::ReplaceItemAtIndex(1),
+            &"".into(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            m.array_item(xmp_ns::DC, "subject", 1).unwrap(),
+            XmpValue::from("")
+        );
+    }
+
+    #[test]
     fn happy_path() {
         let mut m = XmpMeta::from_str(ARRAY_EXAMPLE).unwrap();
 
@@ -2653,6 +2690,87 @@ mod set_struct_field {
     }
 
     #[test]
+    fn empty_struct_and_array() {
+        XmpMeta::register_namespace("ns:test/", "test").unwrap();
+
+        let mut m = XmpMeta::default();
+
+        m.set_struct_field(
+            "ns:test/",
+            "Outer",
+            "ns:test/",
+            "Inner",
+            &XmpValue::from("").set_is_struct(true),
+        )
+        .unwrap();
+
+        // Setting only the most specific array flag should also work.
+        m.set_struct_field(
+            "ns:test/",
+            "Outer",
+            "ns:test/",
+            "List",
+            &XmpValue::from("").set_is_ordered(true),
+        )
+        .unwrap();
+
+        let inner = m
+            .struct_field("ns:test/", "Outer", "ns:test/", "Inner")
+            .unwrap();
+
+        assert!(inner.is_struct());
+
+        let list = m
+            .struct_field("ns:test/", "Outer", "ns:test/", "List")
+            .unwrap();
+
+        assert!(list.is_array());
+        assert!(list.is_ordered());
+    }
+
+    #[test]
+    fn replace_with_empty_string() {
+        let mut m = XmpMeta::from_str(fixtures::STRUCT_EXAMPLE).unwrap();
+
+        m.set_struct_field(
+            xmp_ns::IPTC_CORE,
+            "CreatorContactInfo",
+            xmp_ns::IPTC_CORE,
+            "CiAdrPcode",
+            &"".into(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            m.struct_field(
+                xmp_ns::IPTC_CORE,
+                "CreatorContactInfo",
+                xmp_ns::IPTC_CORE,
+                "CiAdrPcode"
+            )
+            .unwrap(),
+            XmpValue::from("")
+        );
+    }
+
+    #[test]
+    fn error_struct_with_string_value() {
+        let mut m = XmpMeta::from_str(fixtures::STRUCT_EXAMPLE).unwrap();
+
+        let err = m
+            .set_struct_field(
+                xmp_ns::IPTC_CORE,
+                "CreatorContactInfo",
+                xmp_ns::IPTC_CORE,
+                "CiAdrPcode",
+                &XmpValue::from("95110").set_is_struct(true),
+            )
+            .unwrap_err();
+
+        assert_eq!(err.error_type, XmpErrorType::BadOptions);
+    }
+
+    #[test]
     fn init_fail() {
         let mut m = XmpMeta::new_fail();
 
@@ -2896,6 +3014,67 @@ mod set_qualifier {
         .unwrap();
 
         assert_eq!(m.to_string(), "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"XMP Core 6.0.0\"> <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:ns1=\"ns:test1/\" xmlns:ns2=\"ns:test2/\"> <ns1:QualProp1 rdf:parseType=\"Resource\"> <rdf:value>Prop value</rdf:value> <ns2:Qual1 rdf:resource=\"Qual1 value\"/> </ns1:QualProp1> </rdf:Description> </rdf:RDF> </x:xmpmeta>");
+    }
+
+    #[test]
+    fn empty_struct_and_array() {
+        XmpMeta::register_namespace(NS1, "ns1").unwrap();
+        XmpMeta::register_namespace(NS2, "ns2").unwrap();
+
+        let mut m = XmpMeta::default();
+
+        m.set_property(NS1, "QualProp1", &"Prop value".into())
+            .unwrap();
+
+        m.set_qualifier(
+            NS1,
+            "QualProp1",
+            NS2,
+            "Qual1",
+            &XmpValue::from("").set_is_struct(true),
+        )
+        .unwrap();
+
+        m.set_qualifier(
+            NS1,
+            "QualProp1",
+            NS2,
+            "Qual2",
+            &XmpValue::from("").set_is_array(true),
+        )
+        .unwrap();
+
+        assert!(m
+            .qualifier(NS1, "QualProp1", NS2, "Qual1")
+            .unwrap()
+            .is_struct());
+
+        assert!(m
+            .qualifier(NS1, "QualProp1", NS2, "Qual2")
+            .unwrap()
+            .is_array());
+    }
+
+    #[test]
+    fn replace_with_empty_string() {
+        XmpMeta::register_namespace(NS1, "ns1").unwrap();
+        XmpMeta::register_namespace(NS2, "ns2").unwrap();
+
+        let mut m = XmpMeta::default();
+
+        m.set_property(NS1, "QualProp1", &"Prop value".into())
+            .unwrap();
+
+        m.set_qualifier(NS1, "QualProp1", NS2, "Qual1", &"Qual1 value".into())
+            .unwrap();
+
+        m.set_qualifier(NS1, "QualProp1", NS2, "Qual1", &"".into())
+            .unwrap();
+
+        assert_eq!(
+            m.qualifier(NS1, "QualProp1", NS2, "Qual1").unwrap().value,
+            ""
+        );
     }
 
     #[test]
