@@ -980,3 +980,128 @@ mod fmt {
         assert_eq!(format!("{}", dt), "0000");
     }
 }
+
+mod time_zone_sign {
+    use std::str::FromStr;
+
+    use crate::{xmp_ns, XmpDate, XmpDateTime, XmpMeta, XmpTime, XmpTimeZone};
+
+    fn date_time(time_zone: XmpTimeZone) -> XmpDateTime {
+        XmpDateTime {
+            date: Some(XmpDate {
+                year: 2020,
+                month: 6,
+                day: 1,
+            }),
+            time: Some(XmpTime {
+                hour: 12,
+                minute: 0,
+                second: 0,
+                nanosecond: 0,
+                time_zone: Some(time_zone),
+            }),
+        }
+    }
+
+    fn parse(value: &str) -> XmpDateTime {
+        let xmp = format!(
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">
+                    <xmp:CreateDate>{value}</xmp:CreateDate>
+                </rdf:Description>
+            </rdf:RDF>"#
+        );
+
+        XmpMeta::from_str(&xmp)
+            .unwrap()
+            .property_date(xmp_ns::XMP, "CreateDate")
+            .unwrap()
+            .value
+    }
+
+    #[test]
+    fn west_of_utc_by_less_than_an_hour() {
+        let dt = parse("2020-06-01T12:00:00-00:30");
+
+        assert_eq!(
+            dt,
+            date_time(XmpTimeZone {
+                hour: 0,
+                minute: -30
+            })
+        );
+
+        assert_eq!(dt.to_string(), "2020-06-01T12:00:00-00:30");
+    }
+
+    #[test]
+    fn east_of_utc_by_less_than_an_hour() {
+        let dt = parse("2020-06-01T12:00:00+00:30");
+
+        assert_eq!(
+            dt,
+            date_time(XmpTimeZone {
+                hour: 0,
+                minute: 30
+            })
+        );
+
+        assert_eq!(dt.to_string(), "2020-06-01T12:00:00+00:30");
+    }
+
+    #[test]
+    fn west_of_utc_with_minutes() {
+        let dt = parse("2020-06-01T12:00:00-03:30");
+
+        assert_eq!(
+            dt,
+            date_time(XmpTimeZone {
+                hour: -3,
+                minute: -30
+            })
+        );
+
+        assert_eq!(dt.to_string(), "2020-06-01T12:00:00-03:30");
+    }
+
+    #[test]
+    fn minute_takes_sign_of_hour() {
+        let dt = date_time(XmpTimeZone {
+            hour: -3,
+            minute: 30,
+        });
+
+        assert_eq!(dt.to_string(), "2020-06-01T12:00:00-03:30");
+
+        let dt = date_time(XmpTimeZone {
+            hour: 3,
+            minute: -30,
+        });
+
+        assert_eq!(dt.to_string(), "2020-06-01T12:00:00+03:30");
+    }
+
+    #[test]
+    fn convert_to_utc() {
+        let mut dt = date_time(XmpTimeZone {
+            hour: 0,
+            minute: -30,
+        });
+
+        dt.convert_to_utc().unwrap();
+
+        assert_eq!(
+            dt,
+            XmpDateTime {
+                time: Some(XmpTime {
+                    hour: 12,
+                    minute: 30,
+                    second: 0,
+                    nanosecond: 0,
+                    time_zone: Some(XmpTimeZone { hour: 0, minute: 0 }),
+                }),
+                ..dt.clone()
+            }
+        );
+    }
+}

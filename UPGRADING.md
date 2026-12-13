@@ -1,4 +1,18 @@
-# Guide to upgrading from 0.x versions
+# Guide to upgrading from earlier versions
+
+## Upgrading to 2.0 from earlier versions
+
+The `minute` field of `XmpTimeZone` now has the same sign as its `hour` field, so
+the offset from UTC in minutes is always `hour * 60 + minute`. A time zone of -05:30,
+which was previously reported as `hour: -5, minute: 30`, is now reported as
+`hour: -5, minute: -30`. This makes it possible to describe a time zone that is west
+of UTC by less than an hour (`hour: 0, minute: -30`), which was previously reported
+as being east of UTC.
+
+Code that reads `XmpTimeZone::minute` should be reviewed. Code that creates an
+`XmpTimeZone` using the earlier convention will continue to work as before, because
+a `minute` whose sign differs from that of a non-zero `hour` takes the sign of
+`hour`.
 
 ## Upgrading to 0.7 from earlier versions
 
