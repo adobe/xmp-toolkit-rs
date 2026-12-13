@@ -9,13 +9,17 @@ updates:
       prefix: "update"
 
   - package-ecosystem: "gitsubmodule"
-    directory: "external"
+    # This must be the directory that contains `.gitmodules`.
+    directory: "/"
+    # Dependabot doesn't recognize the tag names used by libexpat (`R_2_11_0`)
+    # or XMP Toolkit SDK (`v2025.03`), so it proposes the latest commit instead.
+    # Check monthly to limit the noise. Before merging a libexpat update, change
+    # the submodule to the latest release tag.
+    # Watch https://github.com/dependabot/dependabot-core/issues/17267.
     schedule:
-      interval: "daily"
+      interval: "monthly"
     commit-message:
       prefix: "feat"
-    # This may become too noisy if we start picking up untagged commits.
-    # Watch https://github.com/dependabot/dependabot-core/issues/1639.
 
   - package-ecosystem: "github-actions"
     directory: "/"
