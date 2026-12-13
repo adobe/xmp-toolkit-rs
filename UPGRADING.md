@@ -2,6 +2,11 @@
 
 ## Upgrading to 2.0 from earlier versions
 
+The `chrono` crate feature has been removed and a new `time` crate feature has been
+added in its place. The conversions between `XmpDateTime` and
+`chrono::DateTime<FixedOffset>` are no longer available. Enable the `time` feature to
+get the equivalent conversions between `XmpDateTime` and `time::OffsetDateTime`.
+
 The `minute` field of `XmpTimeZone` now has the same sign as its `hour` field, so
 the offset from UTC in minutes is always `hour * 60 + minute`. A time zone of -05:30,
 which was previously reported as `hour: -5, minute: 30`, is now reported as
