@@ -501,3 +501,223 @@ mod stream_failure {
         close_error(|c| c.write.set(Behavior::Panic));
     }
 }
+
+/// Verifies compliance with the contract for the C++ `XMP_IO` class in cases
+/// that the C++ XMP Toolkit doesn't reliably exercise.
+mod stream_context {
+    use std::ptr;
+
+    use super::*;
+    use crate::xmp_stream::{SharedFailures, Stream, StreamContext, StreamError, CALLBACKS};
+
+    const FROM_START: i32 = 0;
+    const FROM_CURRENT: i32 = 1;
+    const FROM_END: i32 = 2;
+
+    fn read_only(content: &[u8]) -> StreamContext<'_> {
+        StreamContext::new(
+            Stream::ReadOnly(Box::new(Cursor::new(content))),
+            SharedFailures::default(),
+        )
+        .ok()
+        .unwrap()
+    }
+
+    fn updatable(content: &mut Vec<u8>) -> StreamContext<'_> {
+        StreamContext::new(
+            Stream::Updatable(Box::new(Cursor::new(content))),
+            SharedFailures::default(),
+        )
+        .ok()
+        .unwrap()
+    }
+
+    fn error_type<T>(result: Result<T, StreamError>) -> XmpErrorType {
+        result.err().unwrap().error_type
+    }
+
+    #[test]
+    fn read_past_end() {
+        let mut context = read_only(b"abc");
+        let mut buffer = [0; 5];
+
+        assert_eq!(context.read(&mut buffer, false).ok(), Some(3));
+        assert_eq!(&buffer, b"abc\0\0");
+
+        context.seek(0, FROM_START).ok().unwrap();
+
+        assert_eq!(
+            error_type(context.read(&mut buffer, true)),
+            XmpErrorType::EnforceFailure
+        );
+    }
+
+    #[test]
+    fn read_only_rejects_changes() {
+        let mut context = read_only(b"abc");
+
+        assert_eq!(
+            error_type(context.write(b"x")),
+            XmpErrorType::FilePermission
+        );
+
+        assert_eq!(
+            error_type(context.truncate(1)),
+            XmpErrorType::FilePermission
+        );
+
+        assert_eq!(
+            error_type(context.derive_temp()),
+            XmpErrorType::FilePermission
+        );
+
+        assert_eq!(
+            error_type(context.seek(4, FROM_START)),
+            XmpErrorType::EnforceFailure
+        );
+    }
+
+    #[test]
+    fn seek() {
+        let mut context = read_only(b"abcdef");
+
+        assert_eq!(context.seek(2, FROM_START).ok(), Some(2));
+        assert_eq!(context.seek(3, FROM_CURRENT).ok(), Some(5));
+        assert_eq!(context.seek(-1, FROM_CURRENT).ok(), Some(4));
+        assert_eq!(context.seek(-6, FROM_END).ok(), Some(0));
+
+        assert_eq!(
+            error_type(context.seek(-1, FROM_START)),
+            XmpErrorType::EnforceFailure
+        );
+
+        assert_eq!(error_type(context.seek(0, 3)), XmpErrorType::EnforceFailure);
+    }
+
+    #[test]
+    fn seek_past_end_extends() {
+        let mut content = b"abc".to_vec();
+        let mut context = updatable(&mut content);
+
+        assert_eq!(context.seek(2, FROM_END).ok(), Some(5));
+        context.write(b"x").ok().unwrap();
+
+        drop(context);
+        assert_eq!(content, b"abc\0\0x");
+    }
+
+    #[test]
+    fn truncate() {
+        let mut content = b"abcdef".to_vec();
+        let mut context = updatable(&mut content);
+
+        // The position should be unchanged if it is still valid.
+        context.seek(2, FROM_START).ok().unwrap();
+        context.truncate(4).ok().unwrap();
+        assert_eq!(context.seek(0, FROM_CURRENT).ok(), Some(2));
+
+        // Otherwise, it should move to the new end of the stream.
+        context.truncate(1).ok().unwrap();
+        assert_eq!(context.seek(0, FROM_CURRENT).ok(), Some(1));
+
+        assert_eq!(
+            error_type(context.truncate(2)),
+            XmpErrorType::EnforceFailure
+        );
+
+        assert_eq!(
+            error_type(context.truncate(-1)),
+            XmpErrorType::EnforceFailure
+        );
+
+        drop(context);
+        assert_eq!(content, b"a");
+    }
+
+    #[test]
+    fn absorb_shorter_temp() {
+        let mut content = b"abcdef".to_vec();
+        let mut context = updatable(&mut content);
+
+        let mut temp = context.derive_temp().ok().unwrap();
+        temp.write(b"xyz").ok().unwrap();
+        context.absorb_temp(&mut temp).ok().unwrap();
+        assert_eq!(context.seek(0, FROM_CURRENT).ok(), Some(0));
+
+        drop(context);
+        assert_eq!(content, b"xyz");
+    }
+
+    #[test]
+    fn absorb_incomplete_temp() {
+        let mut content = b"abcdef".to_vec();
+        let mut context = updatable(&mut content);
+
+        // Simulate a temporary stream that loses some of its content.
+        let mut temp_content = tempfile::tempfile().unwrap();
+        temp_content.write_all(b"xyz").unwrap();
+
+        let mut temp = StreamContext::new(
+            Stream::Updatable(Box::new(temp_content.try_clone().unwrap())),
+            SharedFailures::default(),
+        )
+        .ok()
+        .unwrap();
+
+        temp_content.set_len(1).unwrap();
+
+        assert_eq!(
+            error_type(context.absorb_temp(&mut temp)),
+            XmpErrorType::EnforceFailure
+        );
+    }
+
+    #[test]
+    fn null_buffer_if_count_is_zero() {
+        let mut content = b"abc".to_vec();
+        let context = Box::into_raw(Box::new(updatable(&mut content))).cast();
+        let mut count = 42;
+
+        // SAFETY: `context` is valid until it is released by `CALLBACKS.drop`.
+        unsafe {
+            assert_eq!(
+                (CALLBACKS.read)(context, ptr::null_mut(), 0, true, &mut count),
+                0
+            );
+
+            assert_eq!((CALLBACKS.write)(context, ptr::null(), 0), 0);
+            (CALLBACKS.drop)(context);
+        }
+
+        assert_eq!(count, 0);
+        assert_eq!(content, b"abc");
+    }
+
+    #[test]
+    fn panic_on_drop_does_not_abort() {
+        struct PanicOnDrop(Cursor<Vec<u8>>);
+
+        impl Read for PanicOnDrop {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0.read(buf)
+            }
+        }
+
+        impl Seek for PanicOnDrop {
+            fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+                self.0.seek(pos)
+            }
+        }
+
+        impl Drop for PanicOnDrop {
+            fn drop(&mut self) {
+                panic!("simulated drop panic");
+            }
+        }
+
+        let stream = PanicOnDrop(Cursor::new(fixture(PSD)));
+        let mut s = XmpStream::open_for_read(stream, OpenFileOptions::default()).unwrap();
+        assert!(s.xmp().unwrap().is_some());
+        drop(s);
+    }
+}

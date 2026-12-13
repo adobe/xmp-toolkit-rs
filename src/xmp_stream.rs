@@ -302,11 +302,11 @@ fn set_vec_len(vec: &mut Vec<u8>, len: u64) -> io::Result<()> {
     Ok(())
 }
 
-trait ReadSeek: Read + Seek {}
+pub(crate) trait ReadSeek: Read + Seek {}
 
 impl<S: Read + Seek> ReadSeek for S {}
 
-enum Stream<'a> {
+pub(crate) enum Stream<'a> {
     ReadOnly(Box<dyn ReadSeek + 'a>),
     Updatable(Box<dyn UpdatableStream + 'a>),
 }
@@ -343,9 +343,9 @@ impl Seek for Stream<'_> {
 }
 
 /// Describes why a callback failed.
-struct StreamError {
-    error_type: XmpErrorType,
-    message: String,
+pub(crate) struct StreamError {
+    pub(crate) error_type: XmpErrorType,
+    pub(crate) message: String,
 }
 
 impl StreamError {
@@ -388,16 +388,16 @@ impl StreamError {
 /// Failures that have occurred since the current call to the C++ XMP Toolkit
 /// began.
 #[derive(Default)]
-struct Failures {
+pub(crate) struct Failures {
     message: Option<String>,
     panic: Option<Box<dyn Any + Send>>,
 }
 
-type SharedFailures = Rc<RefCell<Failures>>;
+pub(crate) type SharedFailures = Rc<RefCell<Failures>>;
 
 /// Implements the behavior that the C++ XMP Toolkit's `XMP_IO` class requires
 /// on top of a Rust stream.
-struct StreamContext<'a> {
+pub(crate) struct StreamContext<'a> {
     stream: Stream<'a>,
     position: u64,
 
@@ -409,7 +409,10 @@ struct StreamContext<'a> {
 }
 
 impl<'a> StreamContext<'a> {
-    fn new(mut stream: Stream<'a>, failures: SharedFailures) -> Result<Self, StreamError> {
+    pub(crate) fn new(
+        mut stream: Stream<'a>,
+        failures: SharedFailures,
+    ) -> Result<Self, StreamError> {
         let len = stream.seek(SeekFrom::End(0)).map_err(StreamError::seek)?;
         stream.rewind().map_err(StreamError::seek)?;
 
@@ -421,7 +424,7 @@ impl<'a> StreamContext<'a> {
         })
     }
 
-    fn read(&mut self, buffer: &mut [u8], read_all: bool) -> Result<usize, StreamError> {
+    pub(crate) fn read(&mut self, buffer: &mut [u8], read_all: bool) -> Result<usize, StreamError> {
         let mut count = 0;
 
         while count < buffer.len() {
@@ -442,7 +445,7 @@ impl<'a> StreamContext<'a> {
         Ok(count)
     }
 
-    fn write(&mut self, buffer: &[u8]) -> Result<(), StreamError> {
+    pub(crate) fn write(&mut self, buffer: &[u8]) -> Result<(), StreamError> {
         self.stream
             .updatable()?
             .write_all(buffer)
@@ -453,7 +456,7 @@ impl<'a> StreamContext<'a> {
         Ok(())
     }
 
-    fn seek(&mut self, offset: i64, mode: i32) -> Result<u64, StreamError> {
+    pub(crate) fn seek(&mut self, offset: i64, mode: i32) -> Result<u64, StreamError> {
         // These match the values of the `SeekMode` enum in C++.
         let base = match mode {
             0 => 0,
@@ -478,7 +481,7 @@ impl<'a> StreamContext<'a> {
         Ok(position)
     }
 
-    fn truncate(&mut self, len: i64) -> Result<(), StreamError> {
+    pub(crate) fn truncate(&mut self, len: i64) -> Result<(), StreamError> {
         let len = u64::try_from(len)
             .ok()
             .filter(|len| *len <= self.len)
@@ -495,7 +498,7 @@ impl<'a> StreamContext<'a> {
         }
     }
 
-    fn derive_temp(&mut self) -> Result<StreamContext<'static>, StreamError> {
+    pub(crate) fn derive_temp(&mut self) -> Result<StreamContext<'static>, StreamError> {
         let temp = self
             .stream
             .updatable()?
@@ -505,7 +508,7 @@ impl<'a> StreamContext<'a> {
         StreamContext::new(Stream::Updatable(temp), self.failures.clone())
     }
 
-    fn absorb_temp(&mut self, temp: &mut StreamContext) -> Result<(), StreamError> {
+    pub(crate) fn absorb_temp(&mut self, temp: &mut StreamContext) -> Result<(), StreamError> {
         temp.seek_to(0)?;
         self.seek_to(0)?;
 
@@ -551,7 +554,7 @@ impl<'a> StreamContext<'a> {
 /// Message used by C++ code to report that a callback failed.
 const ERROR_MESSAGE: &CStr = c"Client-managed stream failure";
 
-const CALLBACKS: ffi::CXmpStreamCallbacks = ffi::CXmpStreamCallbacks {
+pub(crate) const CALLBACKS: ffi::CXmpStreamCallbacks = ffi::CXmpStreamCallbacks {
     read: stream_read,
     write: stream_write,
     seek: stream_seek,
