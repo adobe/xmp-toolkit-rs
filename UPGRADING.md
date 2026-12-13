@@ -19,6 +19,8 @@ Code that reads `XmpTimeZone::minute` should be reviewed. Code that creates an
 a `minute` whose sign differs from that of a non-zero `hour` takes the sign of
 `hour`.
 
+This version also increases the minimum supported Rust version (MSRV) to 1.96.0.
+
 ## Upgrading to 0.7 from earlier versions
 
 The `XmpMeta::array_property` method has been renamed to `XmpMeta::property_array`
