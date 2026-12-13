@@ -3064,9 +3064,12 @@ mod localized_text {
             .localized_text(xmp_ns::DC, "title", Some("en-us"), "en-uk")
             .unwrap();
 
-        assert_eq!(value.value.trim(), "XMP - Extensible Metadata Platform");
+        assert_eq!(
+            value.value.trim(),
+            "XMP - Extensible Metadata Platform (US English)"
+        );
         assert_eq!(value.options, xmp_prop::HAS_LANG | xmp_prop::HAS_QUALIFIERS);
-        assert_eq!(actual_lang, "x-default");
+        assert_eq!(actual_lang, "en-US");
 
         let (value, actual_lang) = m
             .localized_text(xmp_ns::DC, "title", Some("fr"), "fr")
@@ -3188,10 +3191,12 @@ mod set_localized_text {
         m.set_localized_text(NS1, "AltText", Some("en"), "en-us", "en-us value")
             .unwrap();
 
+        // The `en-US` item is the only match for `en`, so it is updated (as is the
+        // matching `x-default` item) and no `en-UK` item is created.
         m.set_localized_text(NS1, "AltText", Some("en"), "en-uk", "en-uk value")
             .unwrap();
 
-        assert_eq!(m.to_string(), "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"XMP Core 6.0.0\"> <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:ns1=\"ns:test1/\"> <ns1:AltText> <rdf:Alt> <rdf:li xml:lang=\"x-default\">en-us value</rdf:li> <rdf:li xml:lang=\"en-US\">en-us value</rdf:li> <rdf:li xml:lang=\"en-UK\">en-uk value</rdf:li> </rdf:Alt> </ns1:AltText> </rdf:Description> </rdf:RDF> </x:xmpmeta>");
+        assert_eq!(m.to_string(), "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"XMP Core 6.0.0\"> <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:ns1=\"ns:test1/\"> <ns1:AltText> <rdf:Alt> <rdf:li xml:lang=\"x-default\">en-uk value</rdf:li> <rdf:li xml:lang=\"en-US\">en-uk value</rdf:li> </rdf:Alt> </ns1:AltText> </rdf:Description> </rdf:RDF> </x:xmpmeta>");
     }
 
     #[test]

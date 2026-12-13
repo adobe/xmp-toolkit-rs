@@ -940,10 +940,10 @@ fn xmp_core_coverage() {
             meta.localized_text(NS1, "AltText", Some("en"), "en-ca"),
             Some((
                 XmpValue {
-                    value: "en-us value".to_owned(),
+                    value: "en-uk value".to_owned(),
                     options: xmp_prop::HAS_LANG | xmp_prop::HAS_QUALIFIERS,
                 },
-                "x-default".to_owned()
+                "en-US".to_owned()
             ))
         );
 
@@ -960,7 +960,7 @@ fn xmp_core_coverage() {
 
         println!("After set_localized_text = {:#?}", meta);
 
-        assert_eq!(meta.to_string(), "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"XMP Core 6.0.0\"> <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:ns1=\"ns:test1/\"> <ns1:AltText> <rdf:Alt> <rdf:li xml:lang=\"x-default\">en-us value</rdf:li> <rdf:li xml:lang=\"en-US\">en-us value</rdf:li> <rdf:li xml:lang=\"en-UK\">en-uk value</rdf:li> </rdf:Alt> </ns1:AltText> </rdf:Description> </rdf:RDF> </x:xmpmeta>");
+        assert_eq!(meta.to_string(), "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"XMP Core 6.0.0\"> <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:ns1=\"ns:test1/\"> <ns1:AltText> <rdf:Alt> <rdf:li xml:lang=\"x-default\">en-uk value</rdf:li> <rdf:li xml:lang=\"en-US\">en-uk value</rdf:li> </rdf:Alt> </ns1:AltText> </rdf:Description> </rdf:RDF> </x:xmpmeta>");
     }
 
     //-------------------------------------------------------------------------

@@ -1521,10 +1521,9 @@ impl XmpMeta {
                     &mut err,
                     c_ns.as_ptr(),
                     c_name.as_ptr(),
-                    match c_generic_lang {
-                        Some(p) => p.as_ptr(),
-                        None => std::ptr::null(),
-                    },
+                    c_generic_lang
+                        .as_ref()
+                        .map_or(std::ptr::null(), |lang| lang.as_ptr()),
                     c_specific_lang.as_ptr(),
                     &mut c_actual_lang,
                     &mut options,
@@ -1607,10 +1606,9 @@ impl XmpMeta {
                     &mut err,
                     c_ns.as_ptr(),
                     c_name.as_ptr(),
-                    match c_generic_lang {
-                        Some(lang) => lang.as_ptr(),
-                        None => std::ptr::null(),
-                    },
+                    c_generic_lang
+                        .as_ref()
+                        .map_or(std::ptr::null(), |lang| lang.as_ptr()),
                     c_specific_lang.as_ptr(),
                     c_item_value.as_ptr(),
                     0,

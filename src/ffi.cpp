@@ -1112,7 +1112,7 @@ extern "C" {
                                   const char* altTextName,
                                   const char* genericLang,
                                   const char* specificLang,
-                                  const char* itemValue,                                  const char** actualLang,
+                                  const char* itemValue,
                                   AdobeXMPCommon::uint32 options) {
         #ifndef NOOP_FFI
             try {
