@@ -416,6 +416,46 @@ mod stream_failure {
         }
     }
 
+    /// Reports a length that is less than the amount of data it has, as a file
+    /// might if it is growing.
+    struct UnderReportedLength(Cursor<Vec<u8>>);
+
+    impl Read for UnderReportedLength {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.0.read(buf)
+        }
+    }
+
+    impl Seek for UnderReportedLength {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            match pos {
+                SeekFrom::End(offset) => {
+                    let len = self.0.get_ref().len() as u64 / 2;
+                    self.0
+                        .seek(SeekFrom::Start(len.saturating_add_signed(offset)))
+                }
+
+                _ => self.0.seek(pos),
+            }
+        }
+    }
+
+    #[test]
+    fn standard_exception_in_cpp() {
+        // The packet scanner throws a `std::logic_error` when it is given more
+        // data than it expects. The message for that isn't available by the
+        // time the error is reported, so a fixed message is used instead.
+        let content = b"There is no XMP in this content. ".repeat(100);
+        let stream = UnderReportedLength(Cursor::new(content));
+
+        let err = XmpStream::open_for_read(stream, OpenFileOptions::default())
+            .err()
+            .unwrap();
+
+        assert_eq!(err.error_type, XmpErrorType::StdException);
+        assert_eq!(err.debug_message, "C++ standard library exception");
+    }
+
     #[test]
     fn seek_on_open() {
         let (stream, controls) = TestStream::new(fixture(JPEG));

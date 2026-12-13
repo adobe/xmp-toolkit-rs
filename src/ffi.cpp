@@ -84,12 +84,28 @@ extern "C" {
     } CXmpError;
 }
 
+// Returns the message for an error, or NULL if it has none.
+//
+// When C++ XMP Toolkit catches a `std::exception`, it retains the pointer
+// returned by `what()`, which is owned by the exception and no longer valid
+// by the time the resulting `XMP_Error` gets here. That message must never be
+// read, so a fixed message is used instead.
+static const char* safeErrorMessage(XMP_Error& e) {
+    if (e.GetID() == kXMPErr_StdException) {
+        return "C++ standard library exception";
+    }
+
+    return e.GetErrMsg();
+}
+
 static void copyErrorForResult(XMP_Error& e, CXmpError* outError) {
     if (outError) {
+        const char* message = safeErrorMessage(e);
+
         outError->hadError = 1;
         outError->id = e.GetID();
         free((void*) outError->debugMessage);
-        outError->debugMessage = copyStringForResult(e.GetErrMsg());
+        outError->debugMessage = message ? copyStringForResult(message) : NULL;
     }
 }
 
