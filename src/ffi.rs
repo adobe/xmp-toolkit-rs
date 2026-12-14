@@ -26,7 +26,14 @@ impl CXmpString {
         Self { s }
     }
 
+    /// Returns an empty string if C++ didn't provide a string.
     pub(crate) fn as_string(&self) -> String {
+        if self.s.is_null() {
+            return String::default();
+        }
+
+        // SAFETY: A non-null pointer from C++ is a NUL-terminated string that
+        // remains valid until this struct is dropped.
         unsafe { CStr::from_ptr(self.s).to_string_lossy().into_owned() }
     }
 

@@ -18,6 +18,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
+mod ffi;
 mod fixtures;
 mod issues;
 mod xmp_core_coverage;
