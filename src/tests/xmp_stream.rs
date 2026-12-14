@@ -578,6 +578,43 @@ mod stream_failure {
 
 /// Verifies compliance with the contract for the C++ `XMP_IO` class in cases
 /// that the C++ XMP Toolkit doesn't reliably exercise.
+mod set_len {
+    use super::*;
+
+    #[test]
+    fn vec_grows_and_shrinks() {
+        let mut stream = Cursor::new(vec![1, 2, 3]);
+
+        stream.set_len(5).unwrap();
+        assert_eq!(stream.get_ref(), &[1, 2, 3, 0, 0]);
+
+        stream.set_len(2).unwrap();
+        assert_eq!(stream.get_ref(), &[1, 2]);
+    }
+
+    #[test]
+    fn vec_too_large_to_allocate() {
+        let mut stream = Cursor::new(vec![1, 2, 3]);
+
+        for len in [isize::MAX as u64, u64::MAX] {
+            let err = stream.set_len(len).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::OutOfMemory);
+        }
+
+        assert_eq!(stream.get_ref(), &[1, 2, 3]);
+    }
+
+    #[test]
+    fn borrowed_vec_too_large_to_allocate() {
+        let mut content = vec![1, 2, 3];
+        let mut stream = Cursor::new(&mut content);
+
+        let err = stream.set_len(isize::MAX as u64).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::OutOfMemory);
+        assert_eq!(content, [1, 2, 3]);
+    }
+}
+
 mod stream_context {
     use std::ptr;
 
