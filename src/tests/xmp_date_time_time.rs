@@ -65,6 +65,32 @@ mod from_date_time {
                 nanosecond: 0,
                 time_zone: Some(XmpTimeZone {
                     hour: -3,
+                    minute: -30,
+                }),
+            }),
+        };
+
+        let odt: OffsetDateTime = dt.try_into().unwrap();
+        assert_eq!(odt.offset().whole_seconds(), -(3 * 3600 + 30 * 60));
+    }
+
+    #[test]
+    fn negative_partial_hour_time_zone_with_unsigned_minute() {
+        // A minute whose sign differs from the hour takes the sign of the
+        // hour.
+        let dt = XmpDateTime {
+            date: Some(XmpDate {
+                year: 2023,
+                month: 3,
+                day: 18,
+            }),
+            time: Some(XmpTime {
+                hour: 11,
+                minute: 20,
+                second: 41,
+                nanosecond: 0,
+                time_zone: Some(XmpTimeZone {
+                    hour: -3,
                     minute: 30,
                 }),
             }),
@@ -72,6 +98,31 @@ mod from_date_time {
 
         let odt: OffsetDateTime = dt.try_into().unwrap();
         assert_eq!(odt.offset().whole_seconds(), -(3 * 3600 + 30 * 60));
+    }
+
+    #[test]
+    fn error_invalid_time_zone_minute() {
+        for minute in [-60, 60] {
+            let dt = XmpDateTime {
+                date: Some(XmpDate {
+                    year: 2023,
+                    month: 3,
+                    day: 18,
+                }),
+                time: Some(XmpTime {
+                    hour: 11,
+                    minute: 20,
+                    second: 41,
+                    nanosecond: 0,
+                    time_zone: Some(XmpTimeZone { hour: 0, minute }),
+                }),
+            };
+
+            assert_eq!(
+                <XmpDateTime as TryInto<OffsetDateTime>>::try_into(dt).unwrap_err(),
+                DateTimeConvertError::InvalidTimeZone
+            );
+        }
     }
 
     #[test]
@@ -282,9 +333,27 @@ mod to_date_time {
             dt.time.unwrap().time_zone,
             Some(XmpTimeZone {
                 hour: -9,
-                minute: 30,
+                minute: -30,
             })
         );
+    }
+
+    #[test]
+    fn negative_time_zone_within_an_hour_of_utc() {
+        let odt = make(UtcOffset::from_hms(0, -30, 0).unwrap());
+        let dt: XmpDateTime = odt.into();
+
+        assert_eq!(
+            dt.time.as_ref().unwrap().time_zone,
+            Some(XmpTimeZone {
+                hour: 0,
+                minute: -30,
+            })
+        );
+
+        let odt2: OffsetDateTime = dt.try_into().unwrap();
+        assert_eq!(odt, odt2);
+        assert_eq!(odt2.offset().whole_seconds(), -30 * 60);
     }
 
     #[test]

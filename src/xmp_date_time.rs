@@ -83,8 +83,27 @@ pub struct XmpTimeZone {
     /// Negative numbers are west of UTC; positive numbers are east.
     pub hour: i32,
 
-    /// The time zone minute in the range 0..59.
+    /// The time zone minute in the range -59..+59.
+    ///
+    /// This has the same sign as `hour`, so the offset from UTC in minutes is
+    /// always `hour * 60 + minute`. An offset of -05:30 is described as
+    /// `hour: -5, minute: -30` and an offset of -00:30 is described as
+    /// `hour: 0, minute: -30`.
+    ///
+    /// When a time zone is passed to this crate, a `minute` whose sign differs
+    /// from that of a non-zero `hour` is accepted and takes the sign of
+    /// `hour`.
     pub minute: i32,
+}
+
+impl XmpTimeZone {
+    /// Reports whether this time zone is west of UTC.
+    ///
+    /// The sign of `hour` decides this unless it is zero, in which case the
+    /// sign of `minute` does.
+    fn is_negative(&self) -> bool {
+        self.hour < 0 || (self.hour == 0 && self.minute < 0)
+    }
 }
 
 impl XmpDateTime {
@@ -185,13 +204,11 @@ impl XmpDateTime {
                 second: dt.second,
                 nanosecond: dt.nanosecond,
                 time_zone: if dt.has_time_zone {
+                    let sign = if dt.tz_sign < 0 { -1 } else { 1 };
+
                     Some(XmpTimeZone {
-                        hour: if dt.tz_sign < 0 {
-                            -dt.tz_hour
-                        } else {
-                            dt.tz_hour
-                        },
-                        minute: dt.tz_minute,
+                        hour: sign * dt.tz_hour,
+                        minute: sign * dt.tz_minute,
                     })
                 } else {
                     None
@@ -221,21 +238,17 @@ impl XmpDateTime {
 
             if let Some(tz) = &time.time_zone {
                 result.has_time_zone = true;
-                match tz.hour {
-                    h if h < 0 => {
-                        result.tz_sign = -1;
-                        result.tz_hour = -h;
-                    }
-                    0 if tz.minute == 0 => {
-                        result.tz_sign = 0;
-                        result.tz_hour = 0;
-                    }
-                    h => {
-                        result.tz_sign = 1;
-                        result.tz_hour = h;
-                    }
+
+                result.tz_sign = if tz.is_negative() {
+                    -1
+                } else if tz.hour == 0 && tz.minute == 0 {
+                    0
+                } else {
+                    1
                 };
-                result.tz_minute = tz.minute;
+
+                result.tz_hour = tz.hour.wrapping_abs();
+                result.tz_minute = tz.minute.wrapping_abs();
             }
         }
 
@@ -339,14 +352,12 @@ impl TryFrom<&XmpDateTime> for OffsetDateTime {
         })()
         .ok_or(DateTimeConvertError::InvalidTime)?;
 
-        // `XmpTimeZone` carries the sign on `hour` only; `minute` is always
-        // non-negative and shares the sign of `hour`.
-        if !(-23..=23).contains(&tz.hour) || !(0..60).contains(&tz.minute) {
+        if !(-23..=23).contains(&tz.hour) || !(-59..=59).contains(&tz.minute) {
             return Err(DateTimeConvertError::InvalidTimeZone);
         }
 
-        let offset_seconds = tz.hour.abs() * 3600 + tz.minute * 60;
-        let offset_seconds = if tz.hour < 0 {
+        let offset_seconds = tz.hour.abs() * 3600 + tz.minute.abs() * 60;
+        let offset_seconds = if tz.is_negative() {
             -offset_seconds
         } else {
             offset_seconds
@@ -411,12 +422,12 @@ impl From<&OffsetDateTime> for XmpDateTime {
             day: dt.day() as i32,
         };
 
+        // These have the same sign, as `XmpTimeZone` requires.
         let (tz_hour, tz_minute, _) = dt.offset().as_hms();
-        let offset_minutes = tz_hour as i32 * 60 + tz_minute as i32;
 
         let tz = XmpTimeZone {
-            hour: offset_minutes / 60,
-            minute: (offset_minutes % 60).abs(),
+            hour: tz_hour as i32,
+            minute: tz_minute as i32,
         };
 
         let time = XmpTime {

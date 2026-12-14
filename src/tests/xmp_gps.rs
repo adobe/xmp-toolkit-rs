@@ -28,6 +28,11 @@ fn exif_latitude_to_decimal() {
 
     assert_eq!(ltd("4x7,4.580N"), None);
     assert_eq!(ltd("47,4.58x0N"), None);
+
+    // The last character isn't necessarily a single byte.
+    assert_eq!(ltd("47,0\u{e9}"), None);
+    assert_eq!(ltd("\u{1f600}"), None);
+    assert_eq!(ltd("N"), None);
 }
 
 #[test]
@@ -47,4 +52,9 @@ fn exif_longitude_to_decimal() {
 
     assert_eq!(ltd("4x7,4.580E"), None);
     assert_eq!(ltd("47,4.58x0E"), None);
+
+    // The last character isn't necessarily a single byte.
+    assert_eq!(ltd("47,0\u{e9}"), None);
+    assert_eq!(ltd("\u{1f600}"), None);
+    assert_eq!(ltd("E"), None);
 }

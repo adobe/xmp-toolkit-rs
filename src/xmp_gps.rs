@@ -26,17 +26,9 @@
 /// assert_eq!(xmp_gps::exif_latitude_to_decimal("47,0N"), Some(47.0));
 /// ```
 pub fn exif_latitude_to_decimal(lat: &str) -> Option<f64> {
-    if lat.is_empty() {
-        return None;
-    }
-
-    let (lat, sign_str) = lat.split_at(lat.len() - 1);
-    let sign = match sign_str {
-        "N" => 1.0,
-        "S" => -1.0,
-        _ => {
-            return None;
-        }
+    let (lat, sign) = match lat.strip_suffix('N') {
+        Some(lat) => (lat, 1.0),
+        None => (lat.strip_suffix('S')?, -1.0),
     };
 
     if let Some((deg, min)) = lat.split_once(',') {
@@ -61,17 +53,9 @@ pub fn exif_latitude_to_decimal(lat: &str) -> Option<f64> {
 /// assert_eq!(xmp_gps::exif_longitude_to_decimal("47,0W"), Some(-47.0));
 /// ```
 pub fn exif_longitude_to_decimal(lat: &str) -> Option<f64> {
-    if lat.is_empty() {
-        return None;
-    }
-
-    let (lat, sign_str) = lat.split_at(lat.len() - 1);
-    let sign = match sign_str {
-        "E" => 1.0,
-        "W" => -1.0,
-        _ => {
-            return None;
-        }
+    let (lat, sign) = match lat.strip_suffix('E') {
+        Some(lat) => (lat, 1.0),
+        None => (lat.strip_suffix('W')?, -1.0),
     };
 
     if let Some((deg, min)) = lat.split_once(',') {

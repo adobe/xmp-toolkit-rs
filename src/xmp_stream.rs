@@ -430,6 +430,17 @@ impl<'a> StreamContext<'a> {
         while count < buffer.len() {
             match self.stream.read(&mut buffer[count..]) {
                 Ok(0) => break,
+
+                // `Read` is safe to implement, so a stream can't be trusted to
+                // honor the size of the buffer. C++ code relies on this count
+                // to decide how much of its buffer is valid.
+                Ok(n) if n > buffer.len() - count => {
+                    return Err(StreamError {
+                        error_type: XmpErrorType::ReadError,
+                        message: "Stream reported reading more data than was requested".to_owned(),
+                    });
+                }
+
                 Ok(n) => count += n,
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => (),
                 Err(err) => return Err(StreamError::read(err)),
