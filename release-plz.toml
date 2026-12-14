@@ -3,6 +3,9 @@ body = """
 
 ## [{{ version | trim_start_matches(pat="v") }}]{%- if release_link -%}({{ release_link }}){% endif %}
 _{{ timestamp | date(format="%d %B %Y") }}_
+{% if commits | filter(attribute="breaking", value=true) %}
+This release contains breaking changes. See the [upgrade guide](https://github.com/adobe/xmp-toolkit-rs/blob/main/UPGRADING.md) for help in updating your code.
+{% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 {% if group != "chore" -%}
 ### {{ group | upper_first }}
