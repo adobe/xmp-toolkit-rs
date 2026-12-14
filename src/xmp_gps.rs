@@ -68,3 +68,58 @@ pub fn exif_longitude_to_decimal(lat: &str) -> Option<f64> {
 
     None
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
+    #[test]
+    fn exif_latitude_to_decimal() {
+        use crate::xmp_gps::exif_latitude_to_decimal as ltd;
+
+        assert_eq!(ltd("47,0N"), Some(47.0));
+        assert_eq!(ltd("47,0S"), Some(-47.0));
+        assert_eq!(ltd("48,6.750N"), Some(48.1125));
+
+        assert_eq!(ltd(""), None);
+        assert_eq!(ltd("47N"), None);
+        assert_eq!(ltd("47,0E"), None);
+        assert_eq!(ltd("47,4.580"), None);
+        assert_eq!(ltd("47,4.580NN"), None);
+        assert_eq!(ltd("48,6,750N"), None);
+
+        assert_eq!(ltd("4x7,4.580N"), None);
+        assert_eq!(ltd("47,4.58x0N"), None);
+
+        // The last character isn't necessarily a single byte.
+        assert_eq!(ltd("47,0\u{e9}"), None);
+        assert_eq!(ltd("\u{1f600}"), None);
+        assert_eq!(ltd("N"), None);
+    }
+
+    #[test]
+    fn exif_longitude_to_decimal() {
+        use crate::xmp_gps::exif_longitude_to_decimal as ltd;
+
+        assert_eq!(ltd("47,0E"), Some(47.0));
+        assert_eq!(ltd("47,0W"), Some(-47.0));
+        assert_eq!(ltd("48,6.750E"), Some(48.1125));
+
+        assert_eq!(ltd(""), None);
+        assert_eq!(ltd("47E"), None);
+        assert_eq!(ltd("47,0N"), None);
+        assert_eq!(ltd("47,4.580"), None);
+        assert_eq!(ltd("47,4.580EE"), None);
+        assert_eq!(ltd("48,6,750E"), None);
+
+        assert_eq!(ltd("4x7,4.580E"), None);
+        assert_eq!(ltd("47,4.58x0E"), None);
+
+        // The last character isn't necessarily a single byte.
+        assert_eq!(ltd("47,0\u{e9}"), None);
+        assert_eq!(ltd("\u{1f600}"), None);
+        assert_eq!(ltd("E"), None);
+    }
+}

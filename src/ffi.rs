@@ -631,3 +631,77 @@ extern "C" {
         out_error: *mut CXmpError,
     ) -> *const c_char;
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
+    mod c_xmp_string {
+        use std::ptr;
+
+        use crate::ffi::CXmpString;
+
+        #[test]
+        fn null_as_string() {
+            let s = CXmpString::from_ptr(ptr::null());
+            assert_eq!(s.as_string(), "");
+        }
+
+        #[test]
+        fn null_map() {
+            let s = CXmpString::from_ptr(ptr::null());
+            assert_eq!(s.map(|s| s), None);
+        }
+
+        #[test]
+        fn non_null() {
+            // SAFETY: `CXmpStringCopy` returns a copy that `CXmpString` will free
+            // when dropped.
+            let s = CXmpString::from_ptr(unsafe { crate::ffi::CXmpStringCopy(c"hello".as_ptr()) });
+
+            assert_eq!(s.as_string(), "hello");
+            assert_eq!(s.map(|s| s), Some("hello".to_owned()));
+        }
+    }
+
+    // Test case for https://github.com/adobe/xmp-toolkit-rs/issues/294:
+    // Unsound handling of raw pointers in `xmp_dump_to_string` callback.
+    mod issue_294 {
+        use std::{ffi::c_void, ptr};
+
+        use crate::ffi::xmp_dump_to_string;
+
+        #[test]
+        fn null_or_empty_buffer() {
+            let mut result = "abc".to_owned();
+            let s = (&raw mut result).cast::<c_void>();
+
+            // SAFETY: `s` points to a valid `String`. Null and empty buffers are
+            // explicitly allowed.
+            unsafe {
+                assert_eq!(xmp_dump_to_string(s, ptr::null(), 0), 0);
+                assert_eq!(xmp_dump_to_string(s, ptr::null(), 5), 0);
+                assert_eq!(xmp_dump_to_string(s, b"xyz".as_ptr(), 0), 0);
+            }
+
+            assert_eq!(result, "abc");
+        }
+
+        #[test]
+        fn appends_only_len_bytes() {
+            let mut result = "abc".to_owned();
+            let s = (&raw mut result).cast::<c_void>();
+
+            // SAFETY: `s` points to a valid `String` and each buffer is at least as
+            // long as the stated length.
+            unsafe {
+                assert_eq!(xmp_dump_to_string(s, b"defgh".as_ptr(), 3), 0);
+                assert_eq!(xmp_dump_to_string(s, b"\xff!".as_ptr(), 2), 0);
+            }
+
+            assert_eq!(result, "abcdef\u{fffd}!");
+        }
+    }
+}
