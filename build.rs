@@ -17,11 +17,23 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/ffi.cpp");
 
-    println!("> git submodule init\n");
-    git_command(["submodule", "init"]);
+    // The C++ source code comes from Git submodules, which are only relevant
+    // when building from a checkout of this crate's own repository. Don't run
+    // Git otherwise, because the nearest repository would be one that happens
+    // to contain this crate's source code (if it has been vendored, for
+    // example) and it isn't ours to change.
+    let manifest_dir =
+        PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not defined"));
 
-    println!("> git submodule update\n");
-    git_command(["submodule", "update"]);
+    if manifest_dir.join(".git").exists() {
+        println!("> git submodule init\n");
+        git_command(["submodule", "init"]);
+
+        println!("> git submodule update\n");
+        git_command(["submodule", "update"]);
+    } else {
+        eprintln!("INFO: not a Git checkout of this crate; leaving submodules alone");
+    }
 
     // docs.rs builds in an environment that doesn't allow us to modify
     // the underlying source. We don't actually need to fully compile,
@@ -224,10 +236,13 @@ fn main() {
             xmp_config
                 .define(
                     "kBigEndianHost",
-                    if cfg!(target_endian = "little") {
-                        "0"
-                    } else {
+                    // `cfg!(target_endian)` would describe the machine that
+                    // this build script runs on, which is the wrong answer when
+                    // cross-compiling.
+                    if env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() == Ok("big") {
                         "1"
+                    } else {
+                        "0"
                     },
                 )
                 .define("UNIX_ENV", "1")

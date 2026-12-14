@@ -298,6 +298,12 @@ impl<S: UpdatableStream + ?Sized> UpdatableStream for Box<S> {
 
 fn set_vec_len(vec: &mut Vec<u8>, len: u64) -> io::Result<()> {
     let len = usize::try_from(len).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
+
+    // The length can come from the content of the stream. `Vec::resize` would
+    // abort the process if there isn't enough memory for it.
+    vec.try_reserve(len.saturating_sub(vec.len()))
+        .map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
+
     vec.resize(len, 0);
     Ok(())
 }

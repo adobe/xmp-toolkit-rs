@@ -363,8 +363,16 @@ extern "C" {
             // kXMP_UnknownFile always suffices.
             try {
                 f->err.reset();
+
                 if (!f->f.OpenFile(filePath, kXMP_UnknownFile, openFlags)) {
-                    moveErrorForResult(f->err, outError);
+                    // C++ XMP Toolkit doesn't always describe why it didn't
+                    // open the file.
+                    if (f->err.hadError) {
+                        moveErrorForResult(f->err, outError);
+                    } else {
+                        XMP_Error e(kXMPErr_NoFileHandler, "No file handler available for file");
+                        copyErrorForResult(e, outError);
+                    }
                 }
             }
             catch (XMP_Error& e) {

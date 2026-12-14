@@ -82,6 +82,23 @@ mod open_file {
     use crate::{OpenFileOptions, XmpErrorType, XmpFile};
 
     #[test]
+    fn no_handler() {
+        // C++ XMP Toolkit declines to scan this file for XMP because of its
+        // extension, but doesn't report an error when it does so.
+        let mut f = XmpFile::new().unwrap();
+
+        let err = f
+            .open_file(
+                crate::tests::fixtures::fixture_path("no_xmp.txt"),
+                OpenFileOptions::default().limited_scanning(),
+            )
+            .unwrap_err();
+
+        assert_eq!(err.error_type, XmpErrorType::NoFileHandler);
+        assert_eq!(err.debug_message, "No file handler available for file");
+    }
+
+    #[test]
     fn file_not_found() {
         let mut f = XmpFile::new().unwrap();
         let bad_path = PathBuf::from("doesnotexist.jpg");
