@@ -224,10 +224,13 @@ fn main() {
             xmp_config
                 .define(
                     "kBigEndianHost",
-                    if cfg!(target_endian = "little") {
-                        "0"
-                    } else {
+                    // `cfg!(target_endian)` would describe the machine that
+                    // this build script runs on, which is the wrong answer when
+                    // cross-compiling.
+                    if env::var("CARGO_CFG_TARGET_ENDIAN").as_deref() == Ok("big") {
                         "1"
+                    } else {
+                        "0"
                     },
                 )
                 .define("UNIX_ENV", "1")
