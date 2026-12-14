@@ -330,3 +330,364 @@ fn path_to_cstr(path: &Path) -> Option<CString> {
     path.to_str()
         .and_then(|path_str| CString::new(path_str).ok())
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
+    use tempfile::tempdir;
+
+    use crate::{
+        tests::fixtures::*, xmp_ns, OpenFileOptions, XmpDateTime, XmpFile, XmpMeta, XmpValue,
+    };
+
+    #[test]
+    fn open_and_edit_file() {
+        let tempdir = tempdir().unwrap();
+        let purple_square = temp_copy_of_fixture(tempdir.path(), "Purple Square.psd");
+
+        {
+            let mut f = XmpFile::new().unwrap();
+
+            assert!(f
+                .open_file(
+                    &purple_square,
+                    OpenFileOptions::default().for_update().use_smart_handler()
+                )
+                .is_ok());
+
+            XmpMeta::register_namespace("http://purl.org/dc/terms/", "dcterms").unwrap();
+
+            let mut m = f.xmp().unwrap();
+            m.set_property("http://purl.org/dc/terms/", "provenance", &"blah".into())
+                .unwrap();
+
+            assert!(m.contains_property("http://purl.org/dc/terms/", "provenance"));
+            assert!(!m.contains_property("http://purl.org/dc/terms/", "provenancx"));
+
+            if m.contains_property(xmp_ns::XMP, "MetadataDate") {
+                let updated_time = XmpDateTime::current().unwrap();
+                m.set_property_date(xmp_ns::XMP, "MetadataDate", &updated_time.into())
+                    .unwrap();
+            }
+
+            assert!(f.can_put_xmp(&m));
+            f.put_xmp(&m).unwrap();
+
+            f.close();
+        }
+
+        // Let's make sure we actually wrote to the file.
+        {
+            let mut f = XmpFile::new().unwrap();
+
+            assert!(f
+                .open_file(
+                    &purple_square,
+                    OpenFileOptions::default().for_update().use_smart_handler()
+                )
+                .is_ok());
+
+            let m = f.xmp().unwrap();
+
+            assert_eq!(
+                m.property("http://purl.org/dc/terms/", "provenance")
+                    .unwrap(),
+                XmpValue {
+                    value: "blah".to_owned(),
+                    options: 0
+                }
+            );
+            assert_eq!(m.property("http://purl.org/dc/terms/", "provenancx"), None);
+        }
+    }
+
+    mod open_file {
+        use std::path::PathBuf;
+
+        use crate::{OpenFileOptions, XmpErrorType, XmpFile};
+
+        #[test]
+        fn no_handler() {
+            // C++ XMP Toolkit declines to scan this file for XMP because of its
+            // extension, but doesn't report an error when it does so.
+            let mut f = XmpFile::new().unwrap();
+
+            let err = f
+                .open_file(
+                    crate::tests::fixtures::fixture_path("no_xmp.txt"),
+                    OpenFileOptions::default().limited_scanning(),
+                )
+                .unwrap_err();
+
+            assert_eq!(err.error_type, XmpErrorType::NoFileHandler);
+            assert_eq!(err.debug_message, "No file handler available for file");
+        }
+
+        #[test]
+        fn file_not_found() {
+            let mut f = XmpFile::new().unwrap();
+            let bad_path = PathBuf::from("doesnotexist.jpg");
+
+            let err = f
+                .open_file(&bad_path, OpenFileOptions::default())
+                .unwrap_err();
+
+            assert_eq!(err.error_type, XmpErrorType::NoFile);
+        }
+
+        #[test]
+        fn cant_convert_path() {
+            let mut f = XmpFile::new().unwrap();
+            let bad_path = PathBuf::from("doesn\0texist.jpg");
+
+            let err = f
+                .open_file(&bad_path, OpenFileOptions::default())
+                .unwrap_err();
+
+            assert_eq!(err.error_type, XmpErrorType::BadParam);
+            assert_eq!(err.debug_message, "Could not convert path to C string");
+        }
+    }
+
+    mod get_xmp {
+        use crate::{tests::fixtures::*, OpenFileOptions, XmpFile};
+
+        #[test]
+        fn no_xmp_in_file() {
+            let mut f = XmpFile::new().unwrap();
+
+            let no_xmp = fixture_path("no_xmp.txt");
+            assert!(f.open_file(&no_xmp, OpenFileOptions::default()).is_ok());
+
+            let opt_m = f.xmp();
+            assert!(opt_m.is_none());
+        }
+    }
+
+    mod can_put_xmp {
+        use tempfile::tempdir;
+
+        use crate::{tests::fixtures::*, OpenFileOptions, XmpFile, XmpMeta};
+
+        #[test]
+        fn no_xmp_in_file() {
+            let tempdir = tempdir().unwrap();
+            let no_xmp = temp_copy_of_fixture(tempdir.path(), "no_xmp.txt");
+
+            let mut f = XmpFile::new().unwrap();
+            assert!(f
+                .open_file(&no_xmp, OpenFileOptions::default().for_update())
+                .is_ok());
+
+            XmpMeta::register_namespace("http://purl.org/dc/terms/", "dcterms").unwrap();
+
+            let mut m = XmpMeta::new().unwrap();
+            m.set_property("http://purl.org/dc/terms/", "provenance", &"blah".into())
+                .unwrap();
+
+            assert!(!f.can_put_xmp(&m));
+        }
+
+        #[test]
+        fn init_fail() {
+            let tempdir = tempdir().unwrap();
+            let no_xmp = temp_copy_of_fixture(tempdir.path(), "no_xmp.txt");
+
+            let mut f = XmpFile::new().unwrap();
+            assert!(f
+                .open_file(&no_xmp, OpenFileOptions::default().for_update())
+                .is_ok());
+
+            XmpMeta::register_namespace("http://purl.org/dc/terms/", "dcterms").unwrap();
+
+            let m = XmpMeta::new_fail();
+            assert!(!f.can_put_xmp(&m));
+        }
+    }
+
+    mod put_xmp {
+        use tempfile::tempdir;
+
+        use crate::{tests::fixtures::*, OpenFileOptions, XmpErrorType, XmpFile, XmpMeta};
+
+        #[test]
+        fn no_xmp_in_file() {
+            let tempdir = tempdir().unwrap();
+            let no_xmp = temp_copy_of_fixture(tempdir.path(), "no_xmp.txt");
+
+            let mut f = XmpFile::new().unwrap();
+            assert!(f
+                .open_file(&no_xmp, OpenFileOptions::default().for_update())
+                .is_ok());
+
+            XmpMeta::register_namespace("http://purl.org/dc/terms/", "dcterms").unwrap();
+
+            let mut m = XmpMeta::new().unwrap();
+            m.set_property("http://purl.org/dc/terms/", "provenance", &"blah".into())
+                .unwrap();
+
+            let err = f.put_xmp(&m).unwrap_err();
+
+            assert_eq!(err.error_type, XmpErrorType::Unavailable);
+            assert_eq!(err.debug_message, "XMPFiles::PutXMP - Can't inject XMP");
+        }
+
+        #[test]
+        fn init_fail() {
+            let tempdir = tempdir().unwrap();
+            let no_xmp = temp_copy_of_fixture(tempdir.path(), "no_xmp.txt");
+
+            let mut f = XmpFile::new().unwrap();
+            assert!(f
+                .open_file(&no_xmp, OpenFileOptions::default().for_update())
+                .is_ok());
+
+            XmpMeta::register_namespace("http://purl.org/dc/terms/", "dcterms").unwrap();
+
+            let m = XmpMeta::new_fail();
+            let err = f.put_xmp(&m).unwrap_err();
+
+            assert_eq!(err.error_type, XmpErrorType::NoCppToolkit);
+        }
+    }
+
+    // Test case for https://github.com/adobe/xmp-toolkit-rs/issues/230:
+    // Updating the XMP data of same image concurrently aborts the entire process.
+    //
+    // Windows version of C++ XMP Toolkit reports errors with simultaneous file
+    // access, so this test is disabled on Windows.
+    #[cfg(not(windows))]
+    mod issue_230 {
+        use std::thread::sleep;
+
+        use futures::stream::StreamExt;
+        use rand::{rng, RngExt};
+        use tempfile::tempdir;
+        use tokio::task::spawn_blocking;
+        use tokio_macros::test;
+
+        use crate::{
+            tests::fixtures::temp_copy_of_fixture, xmp_ns::TIFF, OpenFileOptions, XmpFile, XmpMeta,
+            XmpValue,
+        };
+
+        #[test(flavor = "multi_thread")]
+        async fn original_bug() {
+            let tempdir: tempfile::TempDir = tempdir().unwrap();
+            let image2 = temp_copy_of_fixture(tempdir.path(), "image2.jpg");
+
+            let mut handles = Vec::new();
+
+            for _ in 0..2 {
+                let image2 = image2.clone();
+
+                let handle = spawn_blocking(move || {
+                    let flip = rng().random_range(1..=8);
+
+                    let (mut xmp_file, mut meta) = open_file(&image2);
+
+                    sleep(std::time::Duration::from_secs(3));
+                    update(&mut meta, flip);
+
+                    sleep(std::time::Duration::from_secs(3));
+                    write_to_file(&mut xmp_file, &meta);
+                });
+
+                handles.push(handle);
+            }
+
+            futures::stream::iter(handles)
+                .buffer_unordered(4)
+                .collect::<Vec<_>>()
+                .await
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+        }
+
+        #[test(flavor = "multi_thread")]
+        async fn new_api_try_close() {
+            let tempdir: tempfile::TempDir = tempdir().unwrap();
+            let image2 = temp_copy_of_fixture(tempdir.path(), "image2.jpg");
+
+            let mut handles = Vec::new();
+
+            for _ in 0..2 {
+                let image2 = image2.clone();
+
+                let handle = spawn_blocking(move || {
+                    let flip = rng().random_range(1..=8);
+
+                    let (mut xmp_file, mut meta) = open_file(&image2);
+
+                    sleep(std::time::Duration::from_secs(3));
+                    update(&mut meta, flip);
+
+                    sleep(std::time::Duration::from_secs(3));
+                    write_to_file_try_close(&mut xmp_file, &meta);
+                });
+
+                handles.push(handle);
+            }
+
+            futures::stream::iter(handles)
+                .buffer_unordered(4)
+                .collect::<Vec<_>>()
+                .await
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+        }
+
+        fn open_file(path: impl AsRef<std::path::Path>) -> (XmpFile, XmpMeta) {
+            let path = path.as_ref();
+
+            let mut xmp_file = XmpFile::new().unwrap();
+
+            xmp_file
+                .open_file(
+                    path,
+                    OpenFileOptions::default()
+                        .only_xmp()
+                        .for_update()
+                        .use_smart_handler(),
+                )
+                .or_else(|_| {
+                    xmp_file.open_file(
+                        path,
+                        OpenFileOptions::default()
+                            .only_xmp()
+                            .for_update()
+                            .use_packet_scanning(),
+                    )
+                })
+                .unwrap();
+
+            let xmp = xmp_file.xmp().unwrap_or(XmpMeta::new().unwrap());
+
+            (xmp_file, xmp)
+        }
+
+        fn update(meta: &mut XmpMeta, flip: u8) {
+            meta.set_property(TIFF, "Orientation", &XmpValue::new(flip.to_string()))
+                .unwrap();
+        }
+
+        fn write_to_file(xmp_file: &mut XmpFile, meta: &XmpMeta) {
+            xmp_file.put_xmp(meta).unwrap();
+            xmp_file.close();
+        }
+
+        fn write_to_file_try_close(xmp_file: &mut XmpFile, meta: &XmpMeta) {
+            xmp_file.put_xmp(meta).unwrap();
+            let _ = xmp_file.try_close();
+            // This is a race condition: We can't predict which thread
+            // will encounter the error on close, so we ignore it.
+            // The primary concern here is that we no longer abort the process
+            // when that error is encountered.
+        }
+    }
+}

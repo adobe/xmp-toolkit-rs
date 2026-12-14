@@ -11,25 +11,13 @@
 // specific language governing permissions and limitations under
 // each license.
 
-// Tests are grouped under this module so as to avoid
-// having the test code itself included in coverage numbers.
+// Unit tests belong in the `tests` module of the source file that they cover.
+// This module contains only the fixtures that those tests share and tests that
+// exercise the crate as a whole.
 
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-mod ffi;
-mod fixtures;
-mod issues;
+pub(crate) mod fixtures;
 mod xmp_core_coverage;
-mod xmp_date_time;
-#[cfg(feature = "time")]
-mod xmp_date_time_time;
-mod xmp_error;
-mod xmp_error_type;
-mod xmp_file;
-mod xmp_gps;
-mod xmp_iterator;
-mod xmp_meta;
-mod xmp_stream;
-mod xmp_value;

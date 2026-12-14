@@ -304,3 +304,169 @@ pub enum XmpErrorType {
 
 /// A specialized `Result` type for XMP Toolkit operations.
 pub type XmpResult<T> = std::result::Result<T, XmpError>;
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
+    mod raise_from_c {
+        use crate::{ffi::CXmpError, XmpError, XmpErrorType};
+
+        #[test]
+        fn no_error() {
+            let c = CXmpError::new(false, 0, None);
+
+            let result = XmpError::raise_from_c(&c);
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn unknown_error_without_debug_message() {
+            let c = CXmpError::new(true, 0, None);
+
+            let err = XmpError::raise_from_c(&c).unwrap_err();
+            assert_eq!(err.error_type, XmpErrorType::Unknown);
+            assert_eq!(err.debug_message, "");
+        }
+
+        #[test]
+        fn unknown_error_with_debug_message() {
+            let c = CXmpError::new(true, 0, Some("sample message"));
+
+            let err = XmpError::raise_from_c(&c).unwrap_err();
+            assert_eq!(err.error_type, XmpErrorType::Unknown);
+            assert_eq!(err.debug_message, "sample message");
+        }
+
+        #[test]
+        fn user_abort_error() {
+            let c = CXmpError::new(true, 12, None);
+
+            let err = XmpError::raise_from_c(&c).unwrap_err();
+            assert_eq!(err.error_type, XmpErrorType::UserAbort);
+            assert_eq!(err.debug_message, "");
+        }
+
+        #[test]
+        fn bad_id() {
+            let c = CXmpError::new(true, 9000, Some("bogus XMP error"));
+
+            let err = XmpError::raise_from_c(&c).unwrap_err();
+            assert_eq!(err.error_type, XmpErrorType::Unknown);
+            assert_eq!(err.debug_message, "bogus XMP error");
+        }
+    }
+
+    mod impl_debug {
+        use crate::{XmpError, XmpErrorType};
+
+        #[test]
+        fn without_debug_message() {
+            let err = XmpError {
+                error_type: XmpErrorType::BadJpeg,
+                debug_message: "".to_owned(),
+            };
+
+            assert_eq!(
+                format!("{:#?}", err),
+                "XmpError {\n    error_type: BadJpeg,\n    debug_message: \"\",\n}"
+            );
+        }
+
+        #[test]
+        fn with_debug_message() {
+            let err = XmpError {
+                error_type: XmpErrorType::NoFile,
+                debug_message: "sample message".to_owned(),
+            };
+
+            assert_eq!(
+                format!("{:#?}", err),
+                "XmpError {\n    error_type: NoFile,\n    debug_message: \"sample message\",\n}"
+            );
+        }
+    }
+
+    mod impl_error {
+        use crate::{XmpError, XmpErrorType};
+
+        #[test]
+        fn without_debug_message() {
+            let err = XmpError {
+                error_type: XmpErrorType::BadJpeg,
+                debug_message: "".to_owned(),
+            };
+
+            assert_eq!(format!("{}", err), "XmpError(JPEG format error)");
+        }
+
+        #[test]
+        fn with_debug_message() {
+            let err = XmpError {
+                error_type: XmpErrorType::NoFile,
+                debug_message: "sample message".to_owned(),
+            };
+
+            assert_eq!(
+                format!("{}", err),
+                "XmpError(File not found, sample message)"
+            );
+        }
+    }
+
+    mod xmp_error_type {
+        mod from_primitive {
+            use crate::XmpErrorType;
+
+            #[test]
+            fn valid_values() {
+                // Sample a few valid i32 to XmpErrorType conversions.
+                let et = XmpErrorType::from(0i32);
+                assert_eq!(et, XmpErrorType::Unknown);
+
+                let et = XmpErrorType::from(12i32);
+                assert_eq!(et, XmpErrorType::UserAbort);
+
+                let et = XmpErrorType::from(213i32);
+                assert_eq!(et, XmpErrorType::BadPng);
+            }
+
+            #[test]
+            fn invalid_values() {
+                // Should handle an unexpected value and silently replace with "Unknown."
+                let et = XmpErrorType::from(-1i32);
+                assert_eq!(et, XmpErrorType::Unknown);
+
+                let et = XmpErrorType::from(214i32);
+                assert_eq!(et, XmpErrorType::Unknown);
+
+                let et = XmpErrorType::from(9000i32);
+                assert_eq!(et, XmpErrorType::Unknown);
+            }
+        }
+
+        mod impl_debug {
+            use crate::XmpErrorType;
+
+            #[test]
+            fn debug_fmt() {
+                assert_eq!(format!("{:#?}", XmpErrorType::Unknown), "Unknown");
+                assert_eq!(format!("{:#?}", XmpErrorType::UserAbort), "UserAbort");
+                assert_eq!(format!("{:#?}", XmpErrorType::BadPng), "BadPng");
+            }
+        }
+
+        mod impl_error {
+            use crate::XmpErrorType;
+
+            #[test]
+            fn fmt() {
+                assert_eq!(format!("{}", XmpErrorType::Unknown), "Unknown error");
+                assert_eq!(format!("{}", XmpErrorType::UserAbort), "User abort");
+                assert_eq!(format!("{}", XmpErrorType::BadPng), "PNG format error");
+            }
+        }
+    }
+}
