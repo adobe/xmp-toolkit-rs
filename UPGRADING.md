@@ -19,6 +19,13 @@ Code that reads `XmpTimeZone::minute` should be reviewed. Code that creates an
 a `minute` whose sign differs from that of a non-zero `hour` takes the sign of
 `hour`.
 
+`XmpFile::open_file` now returns an error of type `XmpErrorType::NoFileHandler` in
+some cases where it previously returned `Ok(())` even though no file had been opened.
+For example, this happens when a file is opened with
+`OpenFileOptions::limited_scanning` and the C++ XMP Toolkit doesn't scan files with
+that extension. Code that treats any error from `open_file` as fatal should be
+reviewed.
+
 This version also increases the minimum supported Rust version (MSRV) to 1.96.0.
 
 ## Upgrading to 0.7 from earlier versions
