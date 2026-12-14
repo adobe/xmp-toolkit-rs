@@ -20,7 +20,6 @@ This release contains breaking changes. See the [upgrade guide](https://github.c
 * [**breaking**] Replace `chrono` feature with `time` feature ([#309](https://github.com/adobe/xmp-toolkit-rs/pull/309))
 * Bump MSRV to Rust 1.96.0 ([#296](https://github.com/adobe/xmp-toolkit-rs/pull/296))
 
-
 ### Fixed
 
 * Harden file opening, stream growth, and the build script ([#327](https://github.com/adobe/xmp-toolkit-rs/pull/327))
