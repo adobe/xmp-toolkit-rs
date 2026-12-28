@@ -129,7 +129,7 @@ impl Iterator for XmpIterator<'_> {
 /// control how it proceeds.
 ///
 /// By default, iteration starts at the root and visits all nodes beneath it in
-/// a depth-first manner. The root node iteself is never visited; the first
+/// a depth-first manner. The root node itself is never visited; the first
 /// visited node is a schema node. You can provide a schema name or property
 /// path to select a different starting node. In those cases, this visits the
 /// named root node first then all nodes beneath it in a depth-first manner.
