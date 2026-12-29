@@ -654,7 +654,7 @@ impl XmpMeta {
         }
     }
 
-    /// Gets a field value from within an nested structure.
+    /// Gets a field value from within a nested structure.
     ///
     /// ## Arguments
     ///
@@ -2066,7 +2066,7 @@ impl<'a> XmpMeta {
     /// The [`IterOptions`] struct defines a starting point for the iteration,
     /// and options that control how it proceeds. By default, iteration starts
     /// at the root and visits all nodes beneath it in a depth-first manner. The
-    /// root node iteself is not visited; the first visited node is a schema
+    /// root node itself is not visited; the first visited node is a schema
     /// node. You can provide a schema name or property path to select a
     /// different starting node. By default, this visits the named root node
     /// first then all nodes beneath it in a depth-first manner.
@@ -2477,7 +2477,7 @@ impl ToStringOptions {
         self
     }
 
-    /// Create a read-only XML packet wapper.
+    /// Create a read-only XML packet wrapper.
     ///
     /// This can not be specified together with
     /// [`ToStringOptions::omit_packet_wrapper`].
